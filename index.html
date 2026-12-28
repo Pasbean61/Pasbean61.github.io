@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pasbean · 从一颗星球，到一个神经元</title>
+<meta name="description" content="Pasbean 的作品：Skill Orbit、爱丁堡 3D、Lean Atlas、MultiSight、Humanizer 人话、How the AI Learns。六个作品按尺寸排列，往下滚动就是放大。 Six projects by Pasbean, from a planet down to a neuron.">
+<meta name="claude:search" content="Pasbean's portfolio site in Chinese and English. Scrolling zooms from Earth at night into Edinburgh, a human body, a round table, a sentence and finally a neural network that trains live; each stop is one of six projects, followed by screenshots and links. Also: personal website, GitHub showcase.">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pasbean · 从一颗星球，到一个神经元">
+<meta property="og:description" content="Six things I've made, from a planet down to a neuron. Scroll to zoom in.">
+<meta property="og:image" content="https://pasbean61.github.io/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script>
+/* the language is settled before anything is drawn: a choice made earlier, else the browser's own */
+(function (d) {
+  var l; try { l = localStorage.getItem('lang'); } catch (e) {}
+  if (l !== 'zh' && l !== 'en') l = /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
+  d.dataset.lang = l; d.lang = l === 'zh' ? 'zh-CN' : 'en'; d.classList.add('js');
+})(document.documentElement);
+</script>
+</head>
+<body>
+<a class="skip" href="#works"><span lang="zh-CN">跳到作品介绍</span><span lang="en">Skip to the works</span></a>
+
+<header class="bar">
+  <a class="mark" href="#top">Pasbean</a>
+  <nav>
+    <a href="#works"><span lang="zh-CN">作品</span><span lang="en">Works</span></a>
+    <a href="#about"><span lang="zh-CN">关于</span><span lang="en">About</span></a>
+    <a href="https://github.com/Pasbean61">GitHub</a>
+    <button type="button" id="lang"><span lang="zh-CN">EN</span><span lang="en">中文</span></button>
+  </nav>
+</header>
+
+<main id="top">
+
+<section id="zoom">
+  <div class="stage">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <canvas id="net" aria-hidden="true"></canvas>
+    <div class="scrim" aria-hidden="true"></div>
+
+    <div class="hud">
+      <!-- the route drawn over the planet -->
+      <svg class="route" aria-hidden="true"><path pathLength="1"/><g></g></svg>
+
+      <article class="beat hero" data-beat="hero">
+        <h1 class="d"><span lang="zh-CN">从一颗星球，<br>到一个神经元。</span><span lang="en">From a planet<br>down to a neuron.</span></h1>
+        <p><span lang="zh-CN">我是 Pasbean，在爱丁堡大学读数学与商科，用 AI 做软件。这里有六个作品，按尺寸从大排到小。<i class="mv">往下滚动，就是放大。</i></span><span lang="en">I’m Pasbean. I study maths and business at the University of Edinburgh and build software with AI. Here are six things I’ve made, sorted by size.<i class="mv"> Scroll to zoom in.</i></span></p>
+      </article>
+
+      <article class="beat" data-beat="orbit">
+        <h2 class="d">Skill Orbit</h2>
+        <p><span lang="zh-CN">说出想做的事，它挑好工具、排好先后，把路线画在星球上。库里有 695 个 AI 技能，每一个都直通自己的官网。</span><span lang="en">Tell it what you want to make. It picks the tools, puts them in order and draws the route on a globe. The library holds 695 AI skills, each linked to its own site.</span></p>
+        <p class="ask" aria-hidden="true"><i></i></p>
+        <a class="go" href="https://skill-orbit.pages.dev"><span lang="zh-CN">打开 Skill Orbit</span><span lang="en">Open Skill Orbit</span></a>
+      </article>
+
+      <article class="beat" data-beat="city">
+        <h2 class="d"><span lang="zh-CN">爱丁堡 3D</span><span lang="en">Edinburgh in 3D</span></h2>
+        <p><span lang="zh-CN">整座城市装进浏览器：约 18 万栋楼，轮廓是真实的，高度大多来自激光雷达。可以走，可以开车，也能一路走进教室。</span><span lang="en">The whole city in a browser tab. About 180,000 buildings with their true outlines, most at heights measured by lidar. Walk it, drive it, or go right into a lecture theatre.</span></p>
+        <label class="sun"><span class="names"><b><span lang="zh-CN">白天</span><span lang="en">Day</span></b><b><span lang="zh-CN">黄昏</span><span lang="en">Dusk</span></b><b><span lang="zh-CN">夜晚</span><span lang="en">Night</span></b></span>
+          <input type="range" id="hour" min="0" max="200" value="100" data-zh="时间：从白天拖到夜晚" data-en="Time of day, from day to night"></label>
+        <a class="go" href="https://edinburgh-campus-3d.pages.dev"><span lang="zh-CN">进城看看</span><span lang="en">Open the city</span></a>
+      </article>
+
+      <article class="beat" data-beat="body">
+        <h2 class="d">Lean Atlas</h2>
+        <p><span lang="zh-CN">点哪块，练哪块。iPhone 和 iPad 上的 3D 健身图解：点一块肌肉，人体就把对应的动作做给你看。App 正在准备上架。</span><span lang="en">Touch a muscle and the body shows you how to train it. A 3D exercise atlas for iPhone and iPad, now being prepared for release.</span></p>
+        <a class="go" href="https://leanatlas.cn"><span lang="zh-CN">去 leanatlas.cn</span><span lang="en">Visit leanatlas.cn</span></a>
+      </article>
+      <div class="spots" data-on="body">
+        <button type="button" data-move="lateralRaise" aria-pressed="false"><i></i><span lang="zh-CN">肩</span><span lang="en">Shoulder</span></button>
+        <button type="button" data-move="barbellCurl" aria-pressed="false"><i></i><span lang="zh-CN">上臂</span><span lang="en">Upper arm</span></button>
+        <button type="button" data-move="squat" aria-pressed="false"><i></i><span lang="zh-CN">大腿</span><span lang="en">Thigh</span></button>
+        <p class="doing" aria-live="polite"></p>
+      </div>
+
+      <article class="beat" data-beat="table">
+        <h2 class="d">MultiSight</h2>
+        <p><span lang="zh-CN">把一个问题摆上桌，几个 AI 视角轮流回答，后面的会接前面的话。原生 Mac App，源码公开。</span><span lang="en">Put one question on the table. Several AI perspectives answer in turn, each responding to the one before. A native Mac app, open source.</span></p>
+        <a class="go" href="https://github.com/Pasbean61/multisight"><span lang="zh-CN">在 GitHub 看源码</span><span lang="en">Source on GitHub</span></a>
+      </article>
+      <div class="talk" data-on="table" aria-hidden="true">
+        <p class="sheet"><span lang="zh-CN">三十岁，该求稳<br>还是去冒险？</span><span lang="en">At thirty: play safe<br>or take the risk?</span></p>
+        <p class="say" data-k="0"><span lang="zh-CN">回到物理，把难题拆成工程。</span><span lang="en">Back to physics. Then it’s engineering.</span></p>
+        <p class="say" data-k="1"><span lang="zh-CN">反过来想，先弄清怎么失败。</span><span lang="en">Turn it round. How would this fail?</span></p>
+        <p class="say" data-k="2"><span lang="zh-CN">耐心、常识，和一条很长的坡。</span><span lang="en">Patience, common sense, a long hill.</span></p>
+      </div>
+
+      <article class="beat" data-beat="line">
+        <h2 class="d">Humanizer <span lang="zh-CN">人话</span></h2>
+        <p><span lang="zh-CN">把 AI 腔改回人话。内置四个开源技能，改了哪个字都看得见。Mac App，也有单文件网页版。</span><span lang="en">Turns AI-sounding text back into something a person would write. Four open-source skills built in, every change shown word by word. A Mac app and a single web page.</span></p>
+        <a class="go" href="https://github.com/Pasbean61/humanizer-app"><span lang="zh-CN">在 GitHub 看源码</span><span lang="en">Source on GitHub</span></a>
+      </article>
+      <div class="rewrite" data-on="line" aria-hidden="true">
+        <p lang="zh-CN"><del>在当今快速发展的时代，</del>可持续包装<del>不仅仅是一种趋势，更是</del><ins>正在改变</ins>企业<del>运营方式的根本性转变</del><ins>做事的方法</ins><i class="stop ring"></i></p>
+        <p lang="en"><del>In today’s rapidly evolving landscape, sustainable</del><ins>Sustainable</ins> packaging is <del>not just a trend — it’s a fundamental shift in</del><ins>changing</ins> how businesses <del>operate</del><ins>work</ins><i class="stop"></i></p>
+      </div>
+
+      <article class="beat" data-beat="neuron">
+        <h2 class="d">How the AI Learns</h2>
+        <p><span lang="zh-CN">一页讲清机器学习是怎么做出来的，11 个演示都在浏览器里真算（英文）。<i class="mv">眼前这个小网络也在真算：它在学画爱丁堡的天际线。</i></span><span lang="en">One page on how machine learning is really done, with 11 demos that compute in your browser.<i class="mv"> This little network is computing too: it is learning to draw the Edinburgh skyline.</i></span></p>
+        <p class="tally"><span><span lang="zh-CN">学了</span><span lang="en">Step</span> <b id="step">0</b> <span lang="zh-CN">步</span></span><span><span lang="zh-CN">误差</span><span lang="en">Error</span> <b id="err">1.00</b></span><button type="button" id="forget"><span lang="zh-CN">忘掉重学</span><span lang="en">Forget and relearn</span></button></p>
+        <a class="go" href="https://pasbean61.github.io/how-ai-learns/"><span lang="zh-CN">打开教程</span><span lang="en">Open the guide</span></a>
+      </article>
+    </div>
+
+    <!-- a slide rule: twelve powers of ten, from a planet to a cell -->
+    <div class="dial" id="dial">
+      <output class="read d" aria-hidden="true">12,742 km</output>
+      <div class="needle" aria-hidden="true"></div>
+      <div class="window"><div class="rule"><svg aria-hidden="true"></svg><ol></ol></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="works">
+  <h2 class="d"><span lang="zh-CN">再看细一点</span><span lang="en">A closer look</span></h2>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d">Skill Orbit</h3>
+      <p><span lang="zh-CN">每个目标最多给三条路线：快的、全的、换个思路的。每一步写明打开哪里、选什么、填多少，要对工具说的话整段写好，可以直接复制。不接 AI 也能用：基础模式会从 587 条现成工作流里匹配。</span><span lang="en">Each goal gets up to three routes: quick, thorough, or another way round. Every step says what to open, choose and type, with the full prompt ready to copy. It works without any AI too: basic mode matches your sentence against 587 ready-made workflows.</span></p>
+      <p class="links"><a href="https://skill-orbit.pages.dev">skill-orbit.pages.dev</a></p>
+    </div>
+    <div class="shots">
+      <figure><img loading="lazy" width="2000" height="1250" src="assets/works/orbit-route-zh.webp" data-zh="assets/works/orbit-route-zh.webp" data-en="assets/works/orbit-route-en.webp" alt=""><figcaption><span lang="zh-CN">问“做一档播客”，路线从录音一直连到上架。</span><span lang="en">Ask for a podcast and the route runs from planning to publishing.</span></figcaption></figure>
+      <figure><img loading="lazy" width="2000" height="1250" src="assets/works/orbit-home-zh.webp" data-zh="assets/works/orbit-home-zh.webp" data-en="assets/works/orbit-home-en.webp" alt=""><figcaption><span lang="zh-CN">八大类技能，各走各的轨道。</span><span lang="en">Eight kinds of skill, each on its own orbit.</span></figcaption></figure>
+    </div>
+  </article>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d"><span lang="zh-CN">爱丁堡 3D</span><span lang="en">Edinburgh in 3D</span></h3>
+      <p><span lang="zh-CN">起点是一个很小的需求：找教室。现在能搜五个校区的 430 多间教室和大楼，看步行路线，走进楼里。后来它长成了整座城市：2,831 个公交站都在实测位置上，街上的车都能开，还有一个七章的故事。</span><span lang="en">It began with a small need: finding a classroom. You can search 430+ rooms and buildings on five campuses, follow the walking route and go inside. Then it grew into the whole city, with 2,831 bus stops in their surveyed places, cars you can drive and a story in seven chapters.</span></p>
+      <p class="note"><span lang="zh-CN">学生自制，非大学官方出品。</span><span lang="en">Student-made, not an official University service.</span></p>
+      <p class="links"><a href="https://edinburgh-campus-3d.pages.dev">edinburgh-campus-3d.pages.dev</a></p>
+    </div>
+    <div class="shots">
+      <figure><img loading="lazy" width="2000" height="875" src="assets/works/city-sunset.webp" alt=""><figcaption><span lang="zh-CN">黄昏时从卡尔顿山上空看老城，城堡在正中。</span><span lang="en">Dusk from above Calton Hill, with the Castle in the middle.</span></figcaption></figure>
+      <figure><img loading="lazy" width="2000" height="1250" src="assets/works/city-hall-zh.webp" data-zh="assets/works/city-hall-zh.webp" data-en="assets/works/city-hall-en.webp" alt=""><figcaption><span lang="zh-CN">去麦克尤恩礼堂：从主图书馆步行 430 米，约 6 分钟。</span><span lang="en">To McEwan Hall: 430 metres on foot from the Main Library, about six minutes.</span></figcaption></figure>
+      <figure><img loading="lazy" width="2000" height="1250" src="assets/works/city-street.webp" alt=""><figcaption><span lang="zh-CN">夜里的 Victoria Terrace，沿街的店都能走进去。</span><span lang="en">Victoria Terrace at night. Every shopfront can be walked into.</span></figcaption></figure>
+    </div>
+  </article>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d">Lean Atlas</h3>
+      <p><span lang="zh-CN">动作的路线、发力方向和呼吸都画在身上，训练时按组数、次数和休息时间往下走。碰到不认识的器材，可以拍一张，看看它能做哪些动作。全部功能免费，不登录也能用，没有网络也能练，训练记录存在自己的设备上。</span><span lang="en">The path of each movement, where the effort goes and when to breathe are drawn on the body, and sets, reps and rest keep themselves in step. Met a machine you don’t know? Photograph it to see what it is for. Everything is free, works without an account and trains offline, and your record stays on your own device.</span></p>
+      <p class="links"><a href="https://leanatlas.cn">leanatlas.cn</a></p>
+    </div>
+    <div class="shots">
+      <figure class="phones"><img loading="lazy" width="603" height="1311" src="assets/works/atlas-dial.webp" alt=""><img loading="lazy" width="603" height="1311" src="assets/works/atlas-detail.webp" alt=""><img loading="lazy" width="603" height="1311" src="assets/works/atlas-rest.webp" alt=""><figcaption><span lang="zh-CN">转盘选部位，教练细讲动作，休息时顺手记下重量和次数。</span><span lang="en">Turn the dial to a body part, read the coach’s notes, log the set while you rest.</span></figcaption></figure>
+      <figure><img loading="lazy" width="1900" height="1336" src="assets/works/atlas-wide.webp" alt=""><figcaption><span lang="zh-CN">大屏上，左边做动作，右边讲要点。</span><span lang="en">On a larger screen the movement plays on the left and the notes sit on the right.</span></figcaption></figure>
+    </div>
+  </article>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d">MultiSight</h3>
+      <p><span lang="zh-CN">一个视角就是一个文件夹：怎么想、带出处的人物档案、一张头像。放进一个新文件夹，桌上就多一个人，不用改代码。对话只发给模型接口，Key 存在 Mac 的钥匙串里。</span><span lang="en">A perspective is a folder: how it thinks, a dossier with its sources, an avatar. Drop in a new folder and someone else joins the table, with no code to change. Conversations go only to the model’s API, and the key stays in the Mac keychain.</span></p>
+      <p class="note"><span lang="zh-CN">回答由 AI 依据公开资料生成，不是任何人说过的话。</span><span lang="en">Answers are generated by AI from public material. Nobody actually said them.</span></p>
+      <p class="links"><a href="https://github.com/Pasbean61/multisight">github.com/Pasbean61/multisight</a></p>
+    </div>
+    <div class="shots">
+      <figure><div class="folder"><ul>
+        <li><b><span lang="zh-CN">ask-名字/</span><span lang="en">ask-name/</span></b><ul>
+          <li><code>SKILL.md</code><span lang="zh-CN">怎么想，怎么说，怎么回答</span><span lang="en">how it thinks, speaks and answers</span></li>
+          <li><code>persona.json</code><span lang="zh-CN">名字、一句话介绍、示例问题</span><span lang="en">name, one-line intro, sample questions</span></li>
+          <li><code>references/</code><span lang="zh-CN">人物档案，写明出处</span><span lang="en">the dossier, with sources</span></li>
+          <li><code>avatar.png</code><span lang="zh-CN">一张方形头像</span><span lang="en">a square portrait</span></li>
+        </ul></li></ul></div><figcaption><span lang="zh-CN">加一个人要做的全部。</span><span lang="en">All it takes to add someone.</span></figcaption></figure>
+    </div>
+  </article>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d">Humanizer <span lang="zh-CN">人话</span></h3>
+      <p><span lang="zh-CN">力度分四档：诊断只指出问题，轻改、标准、深改一档比一档动得多。同一段话可以让几个技能各改一遍，挑最好的；也可以贴一段自己写的文字，让它学你的写法。</span><span lang="en">Four strengths: diagnose only points out problems; light, standard and deep each change more than the last. Let several skills rewrite the same passage and keep the best, or paste something of your own and it will follow your style.</span></p>
+      <p class="links"><a href="https://github.com/Pasbean61/humanizer-app">github.com/Pasbean61/humanizer-app</a></p>
+    </div>
+    <div class="shots">
+      <figure><img loading="lazy" width="2000" height="1250" src="assets/works/humanizer.webp" alt=""><figcaption><span lang="zh-CN">左边放原文，右边选技能。</span><span lang="en">The original on the left, the four skills on the right. The interface is in Chinese.</span></figcaption></figure>
+    </div>
+  </article>
+
+  <article class="work">
+    <div class="text">
+      <h3 class="d">How the AI Learns</h3>
+      <p><span lang="zh-CN">七步走完一个真实的机器学习项目。可以亲手调一个神经元，看梯度下降滚到谷底，也能训练一个小网络，把缠在一起的螺旋分开。纯 HTML、CSS 和 JavaScript，不需要构建。</span><span lang="en">Seven steps through a real machine-learning project. Tune a neuron by hand, watch gradient descent roll to the bottom of the valley, or train a small network to pull a spiral apart. Plain HTML, CSS and JavaScript, no build step.</span></p>
+      <p class="links"><a href="https://pasbean61.github.io/how-ai-learns/">pasbean61.github.io/how-ai-learns</a><a href="https://github.com/Pasbean61/how-ai-learns"><span lang="zh-CN">源码</span><span lang="en">Source</span></a></p>
+    </div>
+    <div class="shots">
+      <figure><img loading="lazy" width="1905" height="1270" src="assets/works/learns-net.webp" alt=""><figcaption><span lang="zh-CN">训练到第 926 轮，两条螺旋已经分开了大半。</span><span lang="en">After 926 epochs the two arms of the spiral are mostly apart.</span></figcaption></figure>
+      <figure><img loading="lazy" width="1905" height="1270" src="assets/works/learns-descent.webp" alt=""><figcaption><span lang="zh-CN">梯度下降：顺着坡走到误差最低的地方。</span><span lang="en">Gradient descent: following the slope to the lowest error.</span></figcaption></figure>
+    </div>
+  </article>
+</section>
+
+<section id="about">
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="assets/works/about-tall.webp"><img loading="lazy" src="assets/works/about-wide.webp" width="2200" height="1375" alt=""></picture>
+  <div class="text">
+    <h2 class="d"><span lang="zh-CN">回到一个人的尺寸。</span><span lang="en">Back to the size of a person.</span></h2>
+    <p><span lang="zh-CN">我是 Pasbean，爱丁堡大学数学与商科专业的学生，用 AI 做应用。中文、英文都能聊。</span><span lang="en">I’m Pasbean, a maths and business student at the University of Edinburgh, building apps with AI. Talk to me in English or Chinese.</span></p>
+    <a class="go" href="https://github.com/Pasbean61">github.com/Pasbean61</a>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p><span lang="zh-CN">城市、人体和截图都来自作品本身。地图数据 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 贡献者</a>；地球夜景：NASA；人体模型：Z-Anatomy、BodyParts3D。</span><span lang="en">The city, the body and the screenshots come from the works themselves. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Earth at night: NASA. Body model: Z-Anatomy, BodyParts3D.</span></p>
+</footer>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
