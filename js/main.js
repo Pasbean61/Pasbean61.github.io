@@ -180,7 +180,7 @@ function start() {
       kept = true; const u = within('city', T), auto = 1 + .96 * Math.sin(Math.PI * clamp((u - .56) / .42)); if (T >= at.toBody[0] || u < .42) byHand = false; const want = byHand ? hour.value / 100 : T < at.toBody[0] ? auto : 1; tod += (want - tod) * Math.min(1, dt * (byHand ? 20 : 7)); if (!byHand) hour.value = Math.round(tod * 100);
       const q = 1 - Math.exp(-dt * 3); lean = mix2(lean, leanTo, q); const sw = smooth(2500, 1000, d) * smooth(30, 400, d), cam = pose(d, rise(d), [lean[0] * .013 * sw, -lean[1] * .008 * sw]);
       if (d < 3.5e5 && d > 9000) S.lamps(cam, 50732 * clamp(9000 / d + .02, .03, 1) ** .8, smooth(3.4e5, 1.2e5, d), lerp(1.7, 2.9, smooth(1.2e5, 1.4e4, d)), time);
-      if (d < 2.6e4) S.city({ d, cam, time: tod, gain: 1, solo: smooth(.70, .84, toBody) }); if (d <= 9000 && d > 1500) S.lamps(cam, 50732, .75 * smooth(2200, 6500, d), 2.6, time);
+      if (d < 2.6e4) S.city({ d, cam, time: tod, gain: 1 - smooth(.92, 1, toBody), solo: smooth(.70, .84, toBody) }); if (d <= 9000 && d > 1500) S.lamps(cam, 50732, .75 * smooth(2200, 6500, d), 2.6, time);
       const night = clamp(tod - 1); if (night > .02 && d < 1300 && d > 600) S.lamps(cam, 50732, night ** 1.6, 5.2, time, true); busy(night > .02 || Math.hypot(lean[0] - leanTo[0], lean[1] - leanTo[1]) > .004);
     } else if (kept && (T > at.body[0] + .5 || T < at.orbit[0])) { kept = false; R.rest(); }
 

@@ -13,6 +13,11 @@ const unit = (a) => { const n = len(a) || 1; return [a[0] / n, a[1] / n, a[2] / 
    Esplanade from the same side; D is how far away the camera stood, EL how many degrees above. */
 export const D = [7600, 5300, 3150, 1850, 1000, 700, 490, 345, 243, 171, 120, 84, 59, 41.5, 29, 20.4, 14.3, 10, 7, 4.9, 3.45];
 const EL = [57, 48, 34, 22.5, 14, 18, 23.5, 28, 30.5, 31, 29.5, 26.5, 22.5, 18.2, 14.3, 11.2, 8.8, 7, 5.6, 4.6, 4], AZ = 292;
+/* From picture 16 on, the person stands on a sheet of their own in front of the place, so that the outline stays whole while everything behind it moves: left, top, width and height of that sheet in the picture. */
+const CUT = 16, WHO = {
+  wide: [[.635677, .37125, .039844, .186667], [.627865, .333333, .05599, .26625], [.616927, .279583, .078906, .38], [.601042, .2025, .111458, .54125], [.579427, .093333, .15651, .769583]],
+  tall: [[.462143, .286429, .078571, .113214], [.445714, .263929, .111429, .16], [.426429, .231786, .152857, .227857], [.396429, .185714, .214286, .324643], [.354286, .120714, .301429, .46]],
+};
 export const REST = 4;                                              // the picture the city section stops at
 export const SHAPES = { wide: { w: 3840, h: 2400, f: [.655, .46], fov: 38, n: [640, 400] }, tall: { w: 1400, h: 2800, f: [.5, .34], fov: 60, n: [280, 560] } };
 const LO = Math.log(.5), HI = Math.log(60000);
@@ -136,21 +141,29 @@ export class Stage {
   /** s: d distance, time 0 day / 1 dusk / 2 night, gain, alpha of the first picture, solo leaves only the person, sway. */
   city(s) {
     const R = this.reel, d = s.d, cam = s.cam || pose(d, rise(d), s.sway); let i = 0; while (i < D.length - 1 && D[i + 1] >= d) i++; const first = d > D[0], u = first ? 0 : i >= D.length - 1 ? 0 : Math.log(D[i] / d) / Math.log(D[i] / D[i + 1]); R.near(i, u);
-    const put = (k, o) => this.relief(k, cam, { gain: s.gain, solo: s.solo, ...o });
+    const put = (k, o) => this.relief(k, cam, { gain: s.gain * (1 - s.solo), ...o });
     if (first) { const k = D[0] / d; put(0, { alpha: smooth(.38, .84, k), feather: .36 * (1 - smooth(.86, 1, k)), round: 1 - smooth(.84, 1, k), gain: s.gain * lerp(.30, 1, smooth(.45, .98, k)) }); return cam; }
     const more = i < D.length - 1, turn = more ? EL[i + 1] - EL[i] : 0, dusk = i === REST ? 1 - Math.abs(s.time - 1) : 1;
     // the camera tilts as it comes down, and sees past the top (or the bottom) of picture i: that part is in the next one already
     const past = more && dusk > .99 && u > .04 && Math.abs(turn) > .3;
     if (past) { const gl = this.gl, h = Math.ceil(this.dpr * (this.focal * Math.tan(Math.abs(EL[i] - (s.el ?? rise(d))) * RAD) * 1.8 + this.h * .1)); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, turn < 0 ? this.H - h : 0, this.W, h); put(i + 1, { alpha: 1, step: 3 }); gl.disable(gl.SCISSOR_TEST); }
     put(i, { alpha: 1, time: i === REST ? s.time : 1, edge: past ? (turn < 0 ? [0, .05, 0] : [0, 0, .05]) : null });
-    if (more) { const sharp = R.sharp(i + 1) || !R.sharp(i), a = (sharp ? smooth(.24, .70, u) : smooth(.80, .98, u)) * dusk, f = .11 * (1 - smooth(.86, .97, u)); if (a > .004) put(i + 1, { alpha: a, feather: f, edge: past ? (turn < 0 ? [f, 0, f] : [f, f, 0]) : null }); } return cam;
+    if (more) { const sharp = R.sharp(i + 1) || !R.sharp(i), a = (sharp ? smooth(.24, .70, u) : smooth(.80, .98, u)) * dusk, f = lerp(.11, .30, smooth(9, 14, i)) * (1 - smooth(.80, .98, u)); if (a > .004) put(i + 1, { alpha: a, feather: f, edge: past ? (turn < 0 ? [f, 0, f] : [f, f, 0]) : null });
+      this.person(i, cam, 1, s.gain); this.person(i + 1, cam, i < CUT ? smooth(0, .3, a) : a, s.gain);
+    } else this.person(i, cam, 1, s.gain); return cam;
   }
-  relief(i, cam, { alpha = 1, feather = 0, edge = null, round = 0, gain = 1, solo = 0, time = 1, step = 1 }) {
+  relief(i, cam, { alpha = 1, feather = 0, edge = null, round = 0, gain = 1, time = 1, step = 1 }) {
     const R = this.reel, a = R.best(i), z = R.z[i]; if (!a || !z || alpha < .004) return; const gl = this.gl, S = SHAPES[this.shape], K = KEY[i], u = this.use(this.p.relief), h = 2 * Math.tan(S.fov / 2 * RAD), near = Math.max(.06, len(add(cam.eye, [0, .95, 0], -1)) * .03);
     gl.uniformMatrix4fv(u.uM, false, matrix(cam, this.lens(near, 1.4e5), K)); gl.uniform2i(u.uN, ...S.n); gl.uniform4f(u.uK, h * S.w / S.h, h, S.f[0], S.f[1]); gl.uniform2f(u.uLoHi, LO, HI - LO); gl.uniform3f(u.uEye, ...K.eye); gl.uniform3f(u.uRt, ...K.r); gl.uniform3f(u.uUp, ...K.u); gl.uniform3f(u.uBk, ...K.b);
     let b = null, m = 0; if (Math.abs(time - 1) > .003) { b = R.best(time < 1 ? 'day' : 'night'); m = b ? Math.abs(time - 1) : 0; } gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b || a); gl.uniform1i(u.uC, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, z); gl.uniform1i(u.uZ, 2); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, a); gl.uniform1i(u.uA, 0);
-    gl.uniform1f(u.uMix, m); gl.uniform1f(u.uAlpha, alpha); gl.uniform1f(u.uGain, gain); gl.uniform1f(u.uSolo, solo); gl.uniform1f(u.uRound, round); const [ex, et, eb] = edge || [feather, feather, feather], kx = Math.min(1, S.h / S.w), ky = Math.min(1, S.w / S.h); gl.uniform3f(u.uFeather, ex * kx, et * ky, eb * ky); gl.uniform1i(u.uStep, step);
+    gl.uniform1f(u.uMix, m); gl.uniform1f(u.uAlpha, alpha); gl.uniform1f(u.uGain, gain); gl.uniform4f(u.uWho, 0, 0, 0, 0); gl.uniform1f(u.uRound, round); const [ex, et, eb] = edge || [feather, feather, feather], kx = Math.min(1, S.h / S.w), ky = Math.min(1, S.w / S.h); gl.uniform3f(u.uFeather, ex * kx, et * ky, eb * ky); gl.uniform1i(u.uStep, step);
     gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (Math.ceil((S.n[0] - 1) / step) + 1) * 2, Math.ceil((S.n[1] - 1) / step)); gl.disable(gl.DEPTH_TEST);
+  }
+
+  person(i, cam, alpha, gain) {
+    const t = this.reel.cut[i]; if (!t || alpha < .004 || gain < .004) return; const gl = this.gl, S = SHAPES[this.shape], K = KEY[i], u = this.use(this.p.relief), h = 2 * Math.tan(S.fov / 2 * RAD);
+    gl.uniformMatrix4fv(u.uM, false, matrix(cam, this.lens(.1, 1.4e5), K)); gl.uniform2i(u.uN, 2, 2); gl.uniform1i(u.uStep, 1); gl.uniform4f(u.uK, h * S.w / S.h, h, S.f[0], S.f[1]); gl.uniform3f(u.uEye, ...K.eye); gl.uniform3f(u.uRt, ...K.r); gl.uniform3f(u.uUp, ...K.u); gl.uniform3f(u.uBk, ...K.b);
+    gl.uniform4f(u.uWho, ...WHO[this.shape][i - CUT]); gl.uniform1f(u.uAlpha, alpha); gl.uniform1f(u.uGain, gain); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.reel.z[i]); gl.uniform1i(u.uZ, 2); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u.uC, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u.uA, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   /* ---------- table and paper ---------- */
@@ -162,7 +175,7 @@ export class Stage {
    Small versions of all of them come first, so there is always something to show. The full-size ones are fetched in the order
    they will be needed, kept as files, and only those around the camera are unpacked onto the graphics card, a strip at a time. */
 class Reel {
-  constructor(stage, shape) { this.s = stage; this.gl = stage.gl; this.dir = `${stage.base}city/${shape}/`; this.lo = {}; this.hi = {}; this.z = {}; this.file = {}; this.busy = {}; this.bad = {}; this.jobs = []; this.wish = []; this.now = 0; }
+  constructor(stage, shape) { this.s = stage; this.gl = stage.gl; this.dir = `${stage.base}city/${shape}/`; this.lo = {}; this.hi = {}; this.z = {}; this.cut = {}; this.file = {}; this.busy = {}; this.bad = {}; this.jobs = []; this.wish = []; this.now = 0; }
   blank() { if (!this._b) { const gl = this.gl; this._b = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this._b); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); } return this._b; }
   name(i) { return typeof i === 'number' ? String(i).padStart(2, '0') : i; }
   best(i) { return this.hi[i]?.ok ? this.hi[i].t : this.lo[i] || null; }
@@ -172,7 +185,7 @@ class Reel {
   /** Start with the small set. */
   open() {
     if (this.opened) return; this.opened = true; const order = [0, 4, 1, 2, 3, 5, 6, 8, 10, 12, 14, 16, 18, 20, 7, 9, 11, 13, 15, 17, 19, 'day', 'night']; let k = 0;
-    const next = async () => { while (k < order.length && !this.dead) { await this.awake(); const i = order[k++]; if (i === undefined) break; const n = this.name(i); try { const get = (u) => fetch(this.dir + u).then((r) => { if (!r.ok) throw new Error(u); return r.blob(); }).then((b) => this.bitmap(b)), [a, z] = await Promise.all([get(`lo/${n}.webp`), typeof i === 'number' ? get(`${n}-z.webp`) : null]); this.jobs.push(() => { const gl = this.gl; if (z) { const t = this.tex('near'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, z); this.z[i] = t; z.close?.(); } const t = this.tex('mip'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.generateMipmap(gl.TEXTURE_2D); this.lo[i] = t; a.close?.(); }); } catch (e) { console.warn(e); } } }; this.small = Promise.all([next(), next(), next(), next(), next()]);
+    const next = async () => { while (k < order.length && !this.dead) { await this.awake(); const i = order[k++]; if (i === undefined) break; const n = this.name(i); try { const get = (u) => fetch(this.dir + u).then((r) => { if (!r.ok) throw new Error(u); return r.blob(); }).then((b) => this.bitmap(b)), [a, z, m] = await Promise.all([get(`lo/${n}.webp`), typeof i === 'number' ? get(`${n}-z.webp`) : null, i >= CUT ? get(`${n}-p.webp`) : null]); this.jobs.push(() => { const gl = this.gl; if (m) { const t = this.tex('mip'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, m); gl.generateMipmap(gl.TEXTURE_2D); this.cut[i] = t; m.close?.(); } if (z) { const t = this.tex('near'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, z); this.z[i] = t; z.close?.(); } const t = this.tex('mip'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.generateMipmap(gl.TEXTURE_2D); this.lo[i] = t; a.close?.(); }); } catch (e) { console.warn(e); } } }; this.small = Promise.all([next(), next(), next(), next(), next()]);
   }
   /** Say where the camera is: the sharp pictures around it are what is wanted, nearest first. */
   near(i, u) { const ahead = u > .5 ? i + 1 : i, w = [...new Set([i, i + 1, i + 2, i - 1, ...(i === REST || ahead === REST ? ['night', 'day'] : []), ...(this.s.modest ? [] : [i + 3])])].filter((k) => !this.bad[k] && (typeof k !== 'number' || (k >= 0 && k < D.length))); this.wish = w; this.tick(); }
@@ -193,5 +206,5 @@ class Reel {
   work(n = 1) { for (let q = 0; q < n && this.jobs.length; q++) this.jobs.shift()(); return this.jobs.length > 0; }
   /** Give the graphics card its memory back; the files stay. */
   rest() { for (const e of Object.values(this.hi)) { e.gone = true; if (e.t) this.gl.deleteTexture(e.t); } this.hi = {}; }
-  free() { this.dead = true; this.rest(); for (const t of [...Object.values(this.lo), ...Object.values(this.z)]) this.gl.deleteTexture(t); }
+  free() { this.dead = true; this.rest(); for (const t of [...Object.values(this.lo), ...Object.values(this.z), ...Object.values(this.cut)]) this.gl.deleteTexture(t); }
 }

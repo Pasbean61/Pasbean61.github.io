@@ -139,14 +139,15 @@ in float vB, vH; out vec4 o; void main(){ float d=length(gl_PointCoord-.5)*2.; f
 
 /* Edinburgh: each picture is laid over the distances it was taken at, so the camera can move through it */
 export const RELIEF_VS = HEAD + `
-uniform highp sampler2D uZ; uniform ivec2 uN; uniform int uStep; uniform vec4 uK; uniform vec2 uLoHi; uniform mat4 uM; uniform vec3 uEye, uRt, uUp, uBk; out vec3 vQ, vW;
+uniform highp sampler2D uZ; uniform ivec2 uN; uniform int uStep; uniform vec4 uK; uniform vec2 uLoHi; uniform mat4 uM; uniform vec3 uEye, uRt, uUp, uBk; uniform vec4 uWho; out vec3 vQ;
 void main(){ ivec2 p=min(ivec2(gl_VertexID>>1,gl_InstanceID+(gl_VertexID&1))*uStep,uN-1); vec4 e=texelFetch(uZ,p,0); float z=exp(uLoHi.x+(e.r*65280.+e.g*255.)/65535.*uLoHi.y); vec2 u=vec2(p)/vec2(uN-1);
-  vec3 P=vec3((u.x-uK.z)*z*uK.x,(uK.w-u.y)*z*uK.y,-z); gl_Position=uM*vec4(P,1.); vQ=vec3(u*z,z); vW=uEye+P.x*uRt+P.y*uUp+P.z*uBk; }`;
+  if(uWho.z>0.){ u=uWho.xy+u*uWho.zw; vec3 n=vec3(uEye.x,0.,uEye.z), r=(u.x-uK.z)*uK.x*uRt+(uK.w-u.y)*uK.y*uUp-uBk; z=-dot(uEye,n)/dot(r,n); }
+  vec3 P=vec3((u.x-uK.z)*z*uK.x,(uK.w-u.y)*z*uK.y,-z); gl_Position=uM*vec4(P,1.); vQ=vec3(u*z,z); }`;
 export const RELIEF_FS = HEAD + `
-in vec3 vQ, vW; uniform sampler2D uA, uC; uniform float uMix, uAlpha, uGain, uSolo, uRound; uniform vec3 uFeather; out vec4 o;
-${NOISE}void main(){ vec2 u=vQ.xy/vQ.z; vec3 c=texture(uA,u).rgb; if(uMix>.001) c=mix(c,texture(uC,u).rgb,uMix); float a=uAlpha;
+in vec3 vQ; uniform sampler2D uA, uC; uniform float uMix, uAlpha, uGain, uRound; uniform vec4 uWho; uniform vec3 uFeather; out vec4 o;
+${NOISE}void main(){ vec2 u=vQ.xy/vQ.z; if(uWho.z>0.){ vec4 s=texture(uA,(u-uWho.xy)/uWho.zw); s.a*=uAlpha; o=vec4(s.rgb*uGain*s.a,s.a); return; }
+  vec3 c=texture(uA,u).rgb; if(uMix>.001) c=mix(c,texture(uC,u).rgb,uMix); float a=uAlpha;
   if(uFeather.x+uFeather.y+uFeather.z>0.){ vec3 e=smoothstep(vec3(0.),max(uFeather,vec3(1e-4)),vec3(min(u.x,1.-u.x),u.y,1.-u.y)); a*=e.x*e.y*e.z; if(uRound>0.){ vec2 q=(u-.5)*2.; a*=mix(1.,smoothstep(1.02,.42,length(q)),uRound); } }
-  if(uSolo>.001){ float r=length(vW.xz), k=smoothstep(.62,.50,r)*smoothstep(.015,.06,vW.y); c*=mix(1.,k,uSolo); }
   c+=dither(gl_FragCoord.xy)*.8; o=vec4(c*uGain*a,a); }`;
 
 /* the table, seen from above */
