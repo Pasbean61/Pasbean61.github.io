@@ -156,7 +156,7 @@ figcaption { margin-top: .8em; font-size: 15px; line-height: 1.5; color: #555a66
 #about { position: relative; min-height: 100svh; display: grid; align-items: end; color: #fff; overflow: hidden; background: #6d5a58; }
 #about picture { position: absolute; inset: 0; }
 #about img { position: absolute; left: 0; top: 0; width: 138%; max-width: none; height: 100%; object-fit: cover; object-position: 50% 42%; }
-#about::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgb(24 14 20 / .82), rgb(24 14 20 / .30) 46%, rgb(24 14 20 / 0) 72%); }
+#about::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(24 14 20 / .58), rgb(24 14 20 / 0) 150px), linear-gradient(to top, rgb(24 14 20 / .82), rgb(24 14 20 / .30) 46%, rgb(24 14 20 / 0) 72%); }
 #about .text { position: relative; z-index: 1; padding: 30vh var(--gut) clamp(56px, 9vh, 110px); max-width: calc(46rem + 2 * var(--gut)); }
 #about h2 { font-size: clamp(42px, 6vw, 112px); line-height: 1.04; margin-bottom: .42em; --wt: 500; --wd: 110%; }
 #about p { max-width: 32em; font-size: 18px; }
