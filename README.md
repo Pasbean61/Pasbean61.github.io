@@ -17,7 +17,7 @@ No build step: change a file, push, and the site updates.
 | The order and length of each scene | `PARTS` in `js/main.js` |
 | Screenshots | `assets/works/` |
 | The planet, the towns, the table, the full stop | `js/shaders.js` (WebGL), drawn by `js/stage.js` |
-| The flight over Edinburgh | `assets/city/`: 21 pictures along one camera path, each with a map of distances, so the camera can really move through them |
+| The flight over Edinburgh | `assets/city/`: 21 pictures along one camera path, each with a map of distances (`-z`), so the camera can really move through them. In the last five the person is a separate cut-out (`-p`), placed by `WHO` in `js/stage.js` |
 | The body and its exercises | `js/body.js`, bundled from `tools/body/` |
 | The small network at the end, which really trains | `js/neuron.js` |
 
