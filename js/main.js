@@ -29,13 +29,15 @@ const MOVES = {
 const STOPSAT = [[12.742e6, mid('orbit', .80)], [2e4, mid('city', .60)], [1.7, mid('body', .55)], [1, mid('table', .5)], [.1, mid('line', .86)], [2e-5, mid('neuron', .7)]];
 
 /* ---------- start ---------- */
+// pictures inside a drawing cannot be lazy by themselves
+{ const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); for (const i of $$('image[data-href]', e.target)) i.setAttribute('href', i.dataset.href); } }, { rootMargin: '250% 0px' }); for (const f of new Set($$('image[data-href]').map((i) => i.closest('figure')))) io.observe(f); }
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
 let stage = null, dirty = true;
 if (!calm) { try { stage = new Stage($('#gl'), BASE); } catch (e) { console.warn('No WebGL2, showing the plain page.', e.message); } }
-if (stage) start();
+if (stage) start(); else root.classList.remove('live');
 
 function start() {
-  root.classList.add('live'); stage.modest = touch;
+  stage.modest = touch;
   const zoom = $('#zoom'), box = $('.stage'), net = $('#net'), scrim = $('.scrim'), veil = $('.veil'), shade = $('.shade'), rewrite = $('.rewrite'), talk = $('.talk'), spots = $('.spots'), sun = $('.sun'), flesh = $('#body'), back = $('.phone.back'), face = $('.phone.face');
   const beats = Object.fromEntries($$('.beat').map((b) => [b.dataset.beat, b])), narrow = matchMedia('(max-width: 820px), (max-aspect-ratio: 4/5)'), view = new NeuronView(net);
   let W = 0, H = 0, SH = 0, wide = true, goal = 0, T = 0, time = 0, last = performance.now(), near = true, A = {}, dpr = 1;
@@ -66,7 +68,7 @@ function start() {
   const measure = () => { goal = clamp(-zoom.getBoundingClientRect().top / H, 0, LEN); wake(); };
   addEventListener('scroll', measure, { passive: true });
   let width = 0; addEventListener('resize', () => { if (innerWidth !== width || wide) { width = innerWidth; layout(); } }); narrow.addEventListener('change', () => layout());
-  new IntersectionObserver((e) => { near = e[0].isIntersecting; wake(); }).observe(box);
+  new IntersectionObserver((e) => { near = e[0].isIntersecting; stage.reel?.pause(!near); wake(); }).observe(box);
 
   /* ---------- what size are we looking at? ---------- */
   const distance = (T) => {                                       // metres from the subject, globe to person
@@ -115,8 +117,10 @@ function start() {
   for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { grab = null; });
 
   /* ---------- the body, live ---------- */
-  let flesh3 = null, bodyAsked = false, bodyScale = 1; const still = $('.still'); const bodyDpr = () => Math.min(devicePixelRatio || 1, touch ? 2.5 : 2, Math.sqrt(8.5e6 / (W * H))) * bodyScale;
-  async function loadBody() { if (bodyAsked) return; bodyAsked = true; try { const m = await import('./body.js'), b = new m.Body(flesh, BASE + 'body/'); b.resize(W, H, bodyDpr()); flesh3 = b; await b.load(); for (const k of Object.keys(MOVES)) b.fetchMove(k).catch(() => {}); wake(); } catch (e) { console.warn('The 3D body did not load.', e); flesh3 = null; still.src = BASE + 'works/body.webp'; } }
+  let flesh3 = null, bodyAsked = false, bodyScale = 1, come = 1; const still = $('.still'); const bodyDpr = () => Math.min(devicePixelRatio || 1, touch ? 2.5 : 2, Math.sqrt(8.5e6 / (W * H))) * bodyScale;
+  /** Its files are fetched early, so that they are at hand when it is built; only then come the big city pictures. */
+  let bodyFiles = 0; async function fetchBody(first) { if (bodyFiles) return; bodyFiles = 1; await first; await Promise.all(['assets/works/body.webp', 'js/body.js', ...['draco/draco_wasm_wrapper.js', 'draco/draco_decoder.wasm', 'body.glb', 'rig.bin', 'shadow.bin'].map((f) => BASE + 'body/' + f)].map((f) => fetch(f).then((r) => r.arrayBuffer()).catch(() => {}))); bodyFiles = 2; }
+  async function loadBody() { if (bodyAsked) return; bodyAsked = true; try { const m = await import('./body.js'), b = new m.Body(flesh, BASE + 'body/'); b.resize(W, H, bodyDpr()); flesh3 = b; await b.load(); for (const k of Object.keys(MOVES)) b.fetchMove(k).catch(() => {}); wake(); } catch (e) { console.warn('The 3D body did not load.', e); flesh3 = null; } }
   let move = null, chosen = false, idle = 0, doing = 0, fit = [.80, .055];
   function choose(k, byHand) {
     if (byHand) chosen = true; move = move === k ? null : k; flesh3?.play(move); idle = 0; face.classList.toggle('doing', !!move); for (const b of $$('[data-move]', box)) b.setAttribute('aria-pressed', String(b.dataset.move === move));
@@ -169,7 +173,9 @@ function start() {
     } else show(names, 0);
 
     /* Edinburgh, from its street lamps down to one person */
-    if (T > .2) { R.open(); S.wantLamps(); if (T > at.orbit[0] + .3) R.ahead(); } if (T > at.toCity[0] + .5) loadBody(); R.work(T > at.toCity[0] ? 1 : 2);
+    if (T > .2 && Math.max(T, goal) < at.neuron[0]) {   // nothing for someone who jumps straight to the works; and coming back up from there, the body is met first
+      S.wantLamps(); if (T > at.body[0]) fetchBody(); else { R.open(); if (T > at.orbit[0]) fetchBody(R.small); } if (bodyFiles === 2) { R.open(); R.ahead(); } if (T > at.toCity[0] + .5) loadBody();
+    } R.work(T > at.toCity[0] ? 1 : 2);
     if (T > at.toCity[0] && T < at.body[0] + .06) {
       kept = true; const u = within('city', T), auto = 1 + .96 * Math.sin(Math.PI * clamp((u - .56) / .42)); if (T >= at.toBody[0] || u < .42) byHand = false; const want = byHand ? hour.value / 100 : T < at.toBody[0] ? auto : 1; tod += (want - tod) * Math.min(1, dt * (byHand ? 20 : 7)); if (!byHand) hour.value = Math.round(tod * 100);
       const q = 1 - Math.exp(-dt * 3); lean = mix2(lean, leanTo, q); const sw = smooth(2500, 1000, d) * smooth(30, 400, d), cam = pose(d, rise(d), [lean[0] * .013 * sw, -lean[1] * .008 * sw]);
@@ -179,7 +185,7 @@ function start() {
     } else if (kept && (T > at.body[0] + .5 || T < at.orbit[0])) { kept = false; R.rest(); }
 
     /* the body, and the phone it lives in */
-    const b = within('body', T), skin = smooth(.84, .955, toBody) * (1 - smooth(.60, .74, toTable)), live = skin > .003 && T < at.toTable[1]; let ph = 0;
+    const b = within('body', T), skin = smooth(.84, .955, toBody) * (1 - smooth(.60, .74, toTable)), live = skin > .003 && T < at.toTable[1]; let ph = 0; if (!live) come = 1; else if (!flesh3?.ready) { come = 0; if (!still.src) still.src = BASE + 'works/body.webp'; } else come = Math.min(1, come + dt / .6);
     if (live && flesh3?.ready) {
       ph = on(b, .13, .28, .87, .985); if (!grab) { turnBy += turnV * dt; turnV *= Math.exp(-dt * 3); if (b < .12 || b > .88 || move) turnBy *= Math.exp(-dt * 4); } const up = smooth(0, .62, toTable), P = A.phone, q4 = Math.min(1, dt * 4.5); doing += ((move ? 1 : 0) - doing) * q4; if (move) fit = doing < .05 ? MOVES[move].fit : mix2(fit, MOVES[move].fit, q4);
       // at rest it stands to the left of the dial, as in the app; an exercise takes the middle
@@ -189,7 +195,7 @@ function start() {
       const use = b > .32 && b < .84; if (!use) { if (move) choose(move); idle = 0; if (b < .1 || b > .95) chosen = false; } else { idle += dt; if (!chosen && !move && idle > 1.1) choose('lateralRaise'); else if (!chosen && move && idle > 8.6) { const k = Object.keys(MOVES); choose(k[(k.indexOf(move) + 1) % 3]); } }
       if (move && flesh3.key === move) { if (!face._bars) face._bars = bars(flesh3.moves[move]); const n = $('.tempo u', face); n.style.left = (flesh3.u * 100).toFixed(1) + '%'; const p = flesh3.phase, w = p === 'c' ? 'Lift, breathe out' : p === 'e' ? 'Lower, breathe in' : 'Hold'; if (face._w !== w) { face._w = w; $('.now', face).textContent = w; $('.now', face).dataset.p = p; } }
     }
-    show(flesh, live && flesh3?.ready ? skin : 0); { const P = A.phone, y = P.y - P.h / 2, k = doing * ph, m = k < .01 ? 'none' : `linear-gradient(#000 ${(y + P.h * lerp(1.25, .725, k)).toFixed(0)}px,transparent ${(y + P.h * lerp(1.4, .865, k)).toFixed(0)}px)`; if (flesh._m !== m) flesh.style.maskImage = flesh.style.webkitMaskImage = flesh._m = m; } show(back, ph); show(face, ph); if (ph > .003) { const P = A.phone, s = P.h / 852 * lerp(1.10, 1, ph), x = P.x - 205 * s, y = P.y - 426 * s; for (const p of [back, face]) place(p, x, y, ` scale(${s.toFixed(4)})`); } { const a = live && still.src ? skin * (1 - smooth(0, .2, toTable)) : 0; show(still, a); if (a > .004) { const h = A.phone.tall / .86; still.style.height = h + 'px'; place(still, A.at[0] - h * .35, A.at[1] - h * .5); } } if (live) placeSpots(b); else { show(spots, 0); if (move) choose(move); }
+    show(flesh, live && flesh3?.ready ? skin * come : 0); { const P = A.phone, y = P.y - P.h / 2, k = doing * ph, m = k < .01 ? 'none' : `linear-gradient(#000 ${(y + P.h * lerp(1.25, .725, k)).toFixed(0)}px,transparent ${(y + P.h * lerp(1.4, .865, k)).toFixed(0)}px)`; if (flesh._m !== m) flesh.style.maskImage = flesh.style.webkitMaskImage = flesh._m = m; } show(back, ph * come); show(face, ph * come); if (ph > .003) { const P = A.phone, s = P.h / 852 * lerp(1.10, 1, ph), x = P.x - 205 * s, y = P.y - 426 * s; for (const p of [back, face]) place(p, x, y, ` scale(${s.toFixed(4)})`); } { const a = live && come < 1 ? skin * (1 - smooth(0, .2, toTable)) * (1 - come) : 0; show(still, a); if (a > .004) { const P = A.phone, g = on(b, .13, .28, .87, .985), h = lerp(A.phone.tall / .86, P.h, g); still.style.height = h + 'px'; place(still, lerp(A.at[0], P.x, g) - h * .35, lerp(A.at[1], P.y, g) - h * .5); } } if (live) placeSpots(b); else { show(spots, 0); if (move) choose(move); }
 
     /* the table */
     const toLine = within('toLine', T);
@@ -208,7 +214,7 @@ function start() {
     } else show(net, 0);
 
     /* words */
-    for (const [k, el] of Object.entries(beats)) { const [a, b, c, d] = times[k], i = smooth(a, b, T), q = smooth(c, d, T), v = i * (1 - q); show(el, v); if (v > .004) { const s = (1 - .05 * (1 - i) + .13 * q).toFixed(4); if (el._s !== s) el.style.transform = `scale(${el._s = s})`; const p = v > .6 ? 'auto' : 'none'; if (el._p !== p) el.style.pointerEvents = el._p = p; } }
+    for (const [k, el] of Object.entries(beats)) { const [a, b, c, d] = times[k], e = k === 'body' && !wide ? .26 : 0, i = smooth(a, b, T), q = smooth(c - e, d - e, T), v = i * (1 - q); show(el, v); if (v > .004) { const s = (1 - .05 * (1 - i) + .13 * q).toFixed(4); if (el._s !== s) el.style.transform = `scale(${el._s = s})`; const p = v > .6 ? 'auto' : 'none'; if (el._p !== p) el.style.pointerEvents = el._p = p; } }
     const su = smooth(.32, .46, within('city', T)).toFixed(3); if (sun._s !== su) { sun._s = su; sun.style.opacity = su; sun.style.height = (su * 66).toFixed(1) + 'px'; sun.style.marginTop = (su * 1.1).toFixed(3) + 'em'; sun.style.visibility = su > .02 ? '' : 'hidden'; }
     const sc = on(T, at.toCity[1] - .75, at.city[0], at.toBody[0], at.toBody[0] + .5).toFixed(3); if (scrim._o !== sc) scrim.style.opacity = scrim._o = sc; const ve = (1 - smooth(at.toCity[0], at.toCity[0] + .4, T)).toFixed(3); if (veil._o !== ve) veil.style.opacity = veil._o = ve; const sh = on(T, at.toCity[0] + 1.75, at.toCity[0] + 2.1, mid('toBody', .70), mid('toBody', .84)).toFixed(3); if (shade._o !== sh) shade.style.opacity = shade._o = sh; if (under === null) ink(toTable > .84 && z < .42);
 

@@ -34,7 +34,7 @@ html:not(.live) .mv { display: none; }
 
 /* ---------- the zoom ---------- */
 #zoom { position: relative; background: #000; height: 100svh; }
-.live #zoom { height: calc(var(--len, 19) * 100vh); }
+.live #zoom { height: 2260vh; }
 .stage { position: sticky; top: 0; height: 100vh; height: 100lvh; overflow: hidden; contain: strict; touch-action: pan-y; }
 #gl, #net, #body { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #net, #body, .still { visibility: hidden; } .still { position: absolute; left: 0; top: 0; }
@@ -45,6 +45,7 @@ html:not(.live) .mv { display: none; }
 .hud { position: absolute; inset: 0 0 auto; height: 100vh; height: 100svh; color: var(--ink); transition: color .3s; }
 
 .beat { position: absolute; left: max(var(--gut), env(safe-area-inset-left)); bottom: calc(var(--dial) + clamp(18px, 6vh, 64px)); width: min(35rem, 40vw); visibility: hidden; opacity: 0; transform-origin: 80% 30%; will-change: transform, opacity; }
+.live [data-beat="hero"] { visibility: visible; opacity: 1; }
 .beat h1, .beat h2 { line-height: 1; margin-bottom: .34em; }
 .beat h2 { font-size: clamp(44px, 5.7vw, 108px); margin-left: -.03em; }
 .beat p { max-width: 33em; font-size: clamp(15.5px, .5vw + 10.5px, 19px); }
