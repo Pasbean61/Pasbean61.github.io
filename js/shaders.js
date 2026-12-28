@@ -14,134 +14,140 @@ vec3 dither(vec2 p){ return vec3(hash(p)+hash(p+7.7)-1.)/255.; }
 export const FULL_VS = HEAD + `
 void main(){ vec2 p=vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position=vec4(p*2.-1.,0.,1.); }`;
 
-/* the planet: sphere, air, orbits and stars, all found by following one ray per pixel */
+/* The planet is the one from Skill Orbit (skill-orbit.pages.dev), shaded the same way: continents, city lights, clouds and
+   sea all come out of the same noise. What is added is depth: the closer the camera, the finer the lights it finds. */
 export const PLANET_FS = HEAD + `
-uniform vec2 uRes, uF;          // canvas size in px, where the planet sits on it (0..1 from top left)
-uniform float uTan, uAlt, uTime, uOrb, uDay, uAlpha, uQuiet;
-uniform vec3 uC, uR, uU;        // unit vector to the viewer, and the picture's right and up
-uniform sampler2D uEarth;
+uniform vec2 uRes, uCen;            // canvas and the planet's middle, px, y down
+uniform float uF, uC0, uTime, uCloud, uQuirk, uSky, uAlpha, uInland;
+uniform vec3 uE, uR, uU, uB;        // the eye, and the picture's right, up and backwards, in planet radii
+uniform vec3 uES;                   // the eye seen from the place we are heading for
+uniform vec2 uSpin;                 // cos and sin of how far the planet has turned
+uniform vec3 uTurn, uEast, uNorth; uniform vec4 uL, uFq, uFw;          // strength of the original lights; frequency and strength of the finer ones
 out vec4 o;
-${NOISE}
-const float PI=3.14159265;
-const vec3 N=vec3(.1737,.8169,.55);      // tilt of the orbits, in view space
-vec3 ringColor(int i){
-  if(i==0) return vec3(.49,.82,.92); if(i==1) return vec3(.95,.66,.40); if(i==2) return vec3(.66,.58,.95);
-  if(i==3) return vec3(.94,.82,.42); if(i==4) return vec3(.58,.68,.95); if(i==5) return vec3(.58,.86,.61);
-  if(i==6) return vec3(.86,.56,.56); return vec3(.93,.50,.78);
+const vec3 SUN=vec3(.60447,.25186,.75559), AMBER=vec3(1.,.47932,.19462), OCEAN=vec3(.001821,.006995,.042311), LAND=vec3(.003035,.004391,.008023);
+float hash(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
+float noise(vec3 p){
+  vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(
+    mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+    mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y), f.z);
 }
-float star(vec2 p, float n, float lim){
-  vec2 c=floor(p*n), f=fract(p*n)-.5; float h=hash(c); if(h<lim) return 0.;
-  vec2 j=vec2(hash(c+3.1),hash(c+8.3))*.7-.35; float d=length(f-j)*(uRes.y/n)*.5;
-  return smoothstep(1.5,.2,d)*(.25+.75*hash(c+1.7));
+float fbm(vec3 p){ float v=0.0, a=0.5; for(int i=0;i<6;i++){ v+=a*noise(p); p*=2.07; a*=0.5; } return v; }
+float fbmWarp(vec3 p){ vec3 q=vec3(fbm(p), fbm(p+vec3(5.2,1.3,2.8)), fbm(p+vec3(1.7,9.2,4.4))); return fbm(p+1.6*q); }
+float lights(vec3 p, float size){
+  vec3 i=floor(p), f=fract(p), c=0.25+0.5*vec3(hash(i), hash(i+19.7), hash(i+47.3));
+  return smoothstep(size, size*0.15, length(f-c))*(0.35+0.65*hash(i+83.1));
+}
+/* What the original globe has no need for: the ground up close. Towns of every size, the roads that join them, and lamps along both,
+   laid out on a grid around the place we fly to; each level is twice as fine as the one before. */
+vec2 h2(ivec2 p){ uvec2 u=uvec2(p)*uvec2(1597334677u,3812015801u); uint h=u.x^u.y; h=(h^(h>>16))*2246822519u; h^=h>>13; uint k=h*3266489917u; k^=k>>16; return vec2(float(h>>8),float(k>>8))/16777216.; }
+float seg(vec2 p, vec2 a, vec2 b){ vec2 e=b-a, w=p-a; return length(w-e*clamp(dot(w,e)/dot(e,e),0.,1.)); }
+const ivec2 O[9]=ivec2[9](ivec2(-1,-1),ivec2(0,-1),ivec2(1,-1),ivec2(-1,0),ivec2(0,0),ivec2(1,0),ivec2(-1,1),ivec2(0,1),ivec2(1,1));
+float fine(vec2 g, float f, float w, float px){
+  if(w<.012) return 0.; vec2 p=g*f+vec2(31.4,-17.2); px*=f; p+=.07*vec2(sin(p.y*2.9+p.x*.7),sin(p.x*2.3-p.y*1.1))+.02*vec2(sin(p.y*11.),sin(p.x*9.7+1.));
+  ivec2 k=ivec2(floor(p)); vec2 C[9]; float z[9]; float crowd=0., road=0., lane=9.;
+  for(int n=0;n<9;n++){ ivec2 q=k+O[n]; vec2 h=h2(q); float r=h2(q+77).x; r=.10+.90*r*r*r; C[n]=vec2(q)+.14+.72*h; z[n]=r; vec2 e=p-C[n]; crowd+=r*exp(-dot(e,e)/(.006+.050*r)); }
+  float th=max(px*.95,.0035);
+  for(int n=0;n<12;n++){ int a=4, b=n<4?n:n+1; if(n>=8){ a=n<10?1:7; b=(n&1)==0?3:5; } ivec2 u=O[a]+O[b]+2*k, v=abs(O[a]-O[b]); float l=h2(u+v*19+5).x, big=min(z[a],z[b]); if(l<.30+.55*big){ float d=seg(p,C[a],C[b]); lane=min(lane,d); road+=exp(-d*d/(th*th))*(.35+1.3*big); } }
+  float m=clamp(crowd*1.05+.62*exp(-lane*lane*2600.),0.,1.)+.003, s=px*26., v=crowd*crowd*.034+min(road,1.6)*.040;
+  vec2 c=p*26.; ivec2 i=ivec2(floor(c)); vec2 h=h2(i+ivec2(311,97)), y=h2(i-ivec2(53,711)), e=c-vec2(i)-(.2+.6*h); float r=.10+.20*y.x*y.x, dot1=smoothstep(r+s*.5,max(r*.25-s*.2,0.),length(e))*step(y.y,m)*(.35+.65*h.x);
+  return (v+mix(dot1,m*.075,smoothstep(.35,1.,s)))*w;
 }
 void main(){
-  vec2 px=gl_FragCoord.xy, p=(px-vec2(uF.x,1.-uF.y)*uRes)/(.5*uRes.y);
-  vec2 q=p*uTan;
-  vec3 rv=normalize(vec3(q,-1.));                         // ray in view space: x right, y up, z towards us
-  float D=1.+uAlt, b=-rv.z*D, m2=D*D-b*b;                 // closest approach to the centre, squared
-  float hit=1.-m2, hw=fwidth(hit)*1.2+1e-6;
-  // the plane of the orbits; worked out for every pixel so that its derivatives hold at the planet's edge
-  vec3 eye=vec3(0.,0.,D); float tO=-dot(eye,N)/dot(rv,N); vec3 pos=eye+rv*tO; float r=length(pos), fw=max(fwidth(r),1e-5);
-  vec3 col=vec3(0.); float cover=0.;
-  vec3 sun=normalize(vec3(-.62,.66,-.46));
-  float tS=1e9;
-  if(hit>0.){
-    float t=b-sqrt(hit); tS=t;
-    vec3 n=vec3(0.,0.,D)+rv*t;                            // point on the unit sphere, view space
-    vec3 w=n.x*uR+n.y*uU+n.z*uC;                          // the same point in the planet's own axes
-    vec2 uv=vec2(atan(w.x,w.z)/(2.*PI)+.5, acos(clamp(w.y,-1.,1.))/PI);
-    vec3 land=textureLod(uEarth,uv,0.).rgb; land=land*land*1.25+land*.16;
-    float nl=dot(n,sun), day=smoothstep(-.10,.55,nl);
-    float mu=clamp(dot(n,-rv),0.,1.), fres=pow(1.-mu,3.2);
-    vec3 air=mix(vec3(.05,.12,.46),vec3(.42,.62,1.),day);
-    col=land*(1.-.55*day);
-    col+=vec3(.16,.27,.52)*day*day*.75;
-    col+=air*fres*(.16+1.15*smoothstep(-.35,.6,nl));
-    col+=vec3(1.,.46,.18)*fres*smoothstep(-.30,.02,nl)*smoothstep(.34,.0,nl)*.38;
-    col*=1.-.55*uDay; col+=uDay*vec3(.020,.022,.050);
-    cover=smoothstep(0.,hw,hit);
-    col*=cover;
+  vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y), q=vec2(px.x-uCen.x,uCen.y-px.y)/uF;
+  vec3 rd=normalize(q.x*uR+q.y*uU-uB); float b=-dot(uE,rd), disc=b*b-uC0, hw=fwidth(disc)*.75+1e-9;
+  float y=rd.y*.5+.5; vec3 back=mix(vec3(0.),mix(vec3(.02,.04,.08),vec3(.10,.06,.02),y),.45)*uSky;
+  float m2=uC0+1.-b*b; if(b>0.) back+=vec3(.0423,.0232,.0103)*.5*smoothstep(1.090+hw,1.070-hw,m2)*uSky;
+  float cover=b>0.?smoothstep(-hw,hw,disc):0.;
+  if(cover<=0.){ o=vec4(back,1.)*uAlpha; return; }
+  float t=uC0/(b+sqrt(max(disc,0.)));                       // the stable way round: it stays exact close to the ground
+  vec3 P=uE+rd*t, W=normalize(P), N=vec3(uSpin.x*W.x-uSpin.y*W.z, W.y, uSpin.y*W.x+uSpin.x*W.z);
+  float land=1., coast=0.; if(uInland<1.){ float continents=fbm(N*1.8+3.1), detail=fbm(N*5.0); land=max(smoothstep(0.50,0.58,continents+detail*0.15),uInland); coast=1.0-smoothstep(0.0,0.06,abs(continents-0.55)); }
+  float city=0.;
+  if(land>.002){
+    if(uL.x+uL.y+uL.z+uL.w>.003){ float n7=noise(N*7.0+21.0), crowd=smoothstep(0.46,0.74,n7)*0.85+0.15, glow=smoothstep(0.55,0.80,n7)*0.10, l=0.;
+    if(uL.x>.003) l+=lights(N*34.0,0.26)*0.9*uL.x; if(uL.y>.003) l+=lights(N*58.0+9.0,0.27)*0.7*uL.y; if(uL.z>.003) l+=lights(N*96.0+31.0,0.30)*0.5*uL.z;
+    city=(l*crowd+glow*uL.w)*land*(0.40+0.60*coast)*smoothstep(0.95,0.40,abs(N.y)); }
+    if(uFw.x+uFw.y+uFw.z+uFw.w>.004){ vec3 g=uES+rd*t, d=vec3(uSpin.x*g.x-uSpin.y*g.z, g.y, uSpin.y*g.x+uSpin.x*g.z)+uTurn; vec2 e=vec2(dot(d,uEast),dot(d,uNorth)); float w=t/uF; city+=(fine(e,uFq.x,uFw.x,w)+fine(e+.37,uFq.y,uFw.y,w)+fine(e+.71,uFq.z,uFw.z,w)+fine(e-.53,uFq.w,uFw.w,w))*smoothstep(.0013,.0026,length(e))*smoothstep(.40,.90,land); }
   }
-  if(hit<=0. || cover<1.){
-    float m=sqrt(max(m2,0.)); vec3 nn=normalize(vec3(0.,0.,D)+rv*b); float nl=dot(nn,sun);
-    float glow=exp(-(m-1.)*(34.-14.*smoothstep(-.1,.8,nl)));
-    vec3 air=mix(vec3(.06,.14,.55),vec3(.50,.70,1.),smoothstep(.0,.75,nl));
-    vec3 sky=air*glow*(.10+1.25*smoothstep(-.35,.7,nl));
-    sky+=vec3(1.,.55,.28)*exp(-(m-1.)*70.)*smoothstep(.3,.95,nl)*.5;
-    float s=star(p+vec2(uTime*.0006,0.),46.,.972)+star(p*1.0+vec2(4.2+uTime*.0011,1.),92.,.985)*.7;
-    sky+=vec3(.86,.90,1.)*s*(1.-glow)*uOrb*.9;
-    col+=sky*(1.-cover);
+  vec3 sea=vec3(0.); if(land<.998) sea=mix(OCEAN*0.55, OCEAN*1.25+vec3(0.0,0.03,0.08), fbm(N*6.0+vec3(uTime*0.025,0.0,-uTime*0.02)));
+  vec3 base=mix(sea,LAND,land); float nl=dot(N,SUN), diff=max(nl,0.0), night=smoothstep(0.25,-0.05,nl);
+  vec3 col=mix(vec3(0.04,0.07,0.18),vec3(0.02,0.025,0.035),land)+base*(0.45+1.0*diff);
+  col+=AMBER*city*(0.8+1.8*night)*3.2;
+  if(uCloud>.003){
+    float cloud=smoothstep(0.50,0.78,fbmWarp(N*2.4+vec3(uTime*0.012,uTime*0.004,0.0)))*uCloud, wisps=smoothstep(0.62,0.85,fbm(N*4.5+vec3(-uTime*0.02,0.0,uTime*0.01)))*uCloud;
+    col+=vec3(0.10,0.10,0.12)*cloud*(0.18+0.7*diff); col+=vec3(0.08,0.08,0.10)*wisps*(0.10+0.6*diff)*0.5; col-=AMBER*city*cloud*0.35*night;
   }
-  if(uOrb>.002){
-    if(tO>0. && tO<tS){
-      float fi=(r-1.46)/.118; int i=int(clamp(floor(fi+.5),0.,7.)); float R=1.46+float(i)*.118;
-      vec3 e1=normalize(cross(N,vec3(0.,0.,1.))), e2=cross(N,e1);
-      float a=atan(dot(pos,e2),dot(pos,e1));
-      float w=.10+.030*float(7-i), head=float(i)*2.399+uTime*w;
-      float tail=fract((head-a)/(2.*PI));
-      float d=abs(r-R)/fw, line=smoothstep(1.35,.25,d)*smoothstep(9.,6.,abs(fi-3.5)*2.);
-      float lit=exp(-tail*5.2);
-      vec3 c=ringColor(i);
-      vec3 hp=R*(cos(head)*e1+sin(head)*e2); float dp=length(pos-hp)/fw;
-      vec2 at=px/uRes; float quiet=1.-.78*(uQuiet<.5?smoothstep(.52,.30,at.x)*smoothstep(.62,.50,at.y):smoothstep(.45,.33,at.y));
-      vec3 ring=mix(vec3(.55,.58,.68),c,lit)*line*(.17+.95*lit);
-      ring+=mix(c,vec3(1.),.75)*(exp(-dp*dp*.10)*1.25+.32*exp(-dp*.33));
-      col+=ring*uOrb*quiet;
-      cover=max(cover,0.);
-    }
-  }
-  col=1.-exp(-col*1.18);
-  o=vec4(col+dither(px),1.)*uAlpha;
+  vec3 V=-rd, vn=vec3(dot(uR,W),dot(uU,W),dot(uB,W)); float mu=mix(max(dot(W,V),0.),max(dot(vn,V),0.),uQuirk);
+  col+=vec3(0.18,0.28,0.55)*pow(1.0-mu,3.5)*0.22;
+  o=vec4(mix(back,clamp(col,0.,1.),cover),1.)*uAlpha;
 }`;
 
-/* the lights on the planet, one point each */
-export const LIGHTS_VS = HEAD + `
-layout(location=0) in vec2 aUV; layout(location=1) in vec2 aB;
-uniform vec2 uRes, uF; uniform float uTan, uAlt, uDpr, uTime, uGrow, uGain; uniform vec3 uC, uR, uU;
-out float vB; out float vH;
-void main(){
-  float l=(aUV.x-.5)*6.2831853, f=(.5-aUV.y)*3.14159265, D=1.+uAlt;
-  vec3 w=vec3(cos(f)*sin(l), sin(f), cos(f)*cos(l));
-  vec3 v=vec3(dot(w,uR),dot(w,uU),dot(w,uC)); float z=D-v.z;
-  float vis=smoothstep(1./D, 1./D+.10*min(1.,uAlt*3.)+1e-5, v.z);
-  vec2 p=v.xy/z/uTan;
-  gl_Position=vec4(p.x*uRes.y/uRes.x+2.*uF.x-1., p.y+1.-2.*uF.y, 0., 1.);
-  float tw=.86+.14*sin(uTime*1.7+aB.y*40.);
-  vB=vis*tw*(.42+.72*aB.x)*uGain; vH=clamp(aB.x*1.15+aB.y*.25-.22,0.,1.);
-  gl_PointSize=vis<=0.?0.:uDpr*(1.25+1.25*aB.x)*uGrow+1.;
-}`;
-export const LIGHTS_FS = HEAD + `
-in float vB; in float vH; uniform float uAlpha; out vec4 o;
-void main(){ float d=length(gl_PointCoord-.5)*2.; float a=smoothstep(1.,.15,d)*vB*uAlpha;
-  o=vec4(mix(vec3(1.,.47,.17),vec3(1.,.90,.72),vH*vH)*a,0.); }`;
+/* where is it brightest? asked once, so that the camera knows which light to fly to */
+export const SEEK_FS = PLANET_FS.slice(0, PLANET_FS.indexOf('void main(){')) + `
+void main(){ vec2 u=gl_FragCoord.xy/uRes; float l=(u.x-.5)*6.2831853, f=(u.y-.5)*3.14159265; vec3 N=vec3(cos(f)*sin(l),sin(f),cos(f)*cos(l));
+  float c=fbm(N*1.8+3.1), land=smoothstep(.50,.58,c+fbm(N*5.)*.15), coast=1.-smoothstep(0.,.06,abs(c-.55)); o=vec4(land*(.4+.6*coast)*(smoothstep(.46,.74,noise(N*7.+21.))*.85+.15),land,0.,1.); }`;
 
-/* Edinburgh's own street lights, pinned to the first city picture */
-export const STREETS_VS = HEAD + `
-layout(location=0) in vec2 aUV; layout(location=1) in vec2 aB;
-uniform vec2 uRes, uCen, uHalf; uniform float uDpr, uTime, uGain; out float vB; out float vH;
-void main(){ vec2 p=uCen+(aUV*2.-1.)*uHalf; gl_Position=vec4(p.x/uRes.x*2.-1.,1.-p.y/uRes.y*2.,0.,1.);
-  vB=uGain*(.45+.75*aB.x)*(.85+.15*sin(uTime*2.+aB.y*50.)); vH=clamp(aB.x*1.1-.1,0.,1.); gl_PointSize=uDpr*(1.2+1.3*aB.x)+1.; }`;
+/* stars, scattered as they are on Skill Orbit */
+export const STARS_VS = HEAD + `
+layout(location=0) in vec4 aP; layout(location=1) in vec3 aC;
+uniform vec2 uRes, uCen; uniform float uF, uDpr; uniform vec3 uE, uR, uU, uB; out vec3 vC;
+void main(){ vec3 d=aP.xyz-uE; float z=-dot(d,uB); vec2 p=vec2(dot(d,uR),dot(d,uU))*uF/z; vec2 s=vec2(uCen.x+p.x,uCen.y-p.y);
+  float b=-dot(uE,normalize(d)), c=dot(uE,uE)-1.; bool hid=b>0.&&b*b>c; vC=aC;
+  gl_Position=z<=0.||hid?vec4(2.,2.,2.,1.):vec4(s.x/uRes.x*2.-1.,1.-s.y/uRes.y*2.,0.,1.); gl_PointSize=aP.w*(300./z)*uDpr*.5; }`;
+export const STARS_FS = HEAD + `in vec3 vC; uniform float uAlpha; out vec4 o; void main(){ float d=length(gl_PointCoord-.5), a=smoothstep(.5,0.,d); a*=smoothstep(.5,.42,d)+.5; a=min(a,1.)*uAlpha; o=vec4(vC*a,a); }`;
 
-/* a picture placed on the screen: centre, half size, two textures that can be mixed, soft edges */
-export const IMG_VS = HEAD + `
-uniform vec2 uCen, uHalf, uRes; out vec2 vUV;    // in canvas px, y down
-void main(){ vec2 c=vec2(gl_VertexID&1, gl_VertexID>>1); vUV=c;
-  vec2 p=uCen+(c*2.-1.)*uHalf; gl_Position=vec4(p.x/uRes.x*2.-1., 1.-p.y/uRes.y*2., 0., 1.); }`;
-export const IMG_FS = HEAD + `
-in vec2 vUV; uniform sampler2D uA, uB; uniform float uMix, uAlpha, uFeather, uRound, uGain, uKeep; uniform vec4 uCrop, uCropB; uniform vec2 uHalf; out vec4 o;
-${NOISE}
-void main(){
-  vec3 c=texture(uA,mix(uCrop.xy,uCrop.zw,vUV)).rgb;
-  if(uMix>.001) c=mix(c,texture(uB,mix(uCropB.xy,uCropB.zw,vUV)).rgb,uMix);
-  float a=1.;
-  if(uFeather>0.){
-    vec2 e=smoothstep(vec2(0.),vec2(uFeather),min(vUV,1.-vUV)); a=e.x*e.y;
-    vec2 q=(vUV-.5)*uHalf/min(uHalf.x,uHalf.y); a*=mix(1.,smoothstep(.5,.5-min(uFeather*1.6,.49),length(q)),uRound);
-  }
-  a*=uAlpha;
-  c*=uGain;
-  o=vec4((c+dither(gl_FragCoord.xy))*a, a*uKeep);     // uKeep 0 adds the picture as light instead of covering what is behind
-}`;
+/* the orbits: hairlines of light with a trail behind each traveller */
+export const ORBIT_VS = HEAD + `
+uniform vec2 uRes, uCen; uniform float uF, uDpr, uRad, uWidth; uniform vec3 uE, uR, uU, uB, uX, uZ; out float vA, vPx, vD; out vec3 vP;
+vec3 see(vec3 p){ vec3 d=p-uE; return vec3(dot(d,uR),dot(d,uU),dot(d,uB)); }
+vec2 put(vec3 v){ return vec2(uCen.x+v.x*uF/-v.z, uCen.y-v.y*uF/-v.z); }
+void main(){ float a=float(gl_VertexID>>1)/360.*6.28318531, s=float(gl_VertexID&1)*2.-1.; vec3 p=(uX*cos(a)+uZ*sin(a))*uRad, v=see(p), w=see((uX*cos(a+.01)+uZ*sin(a+.01))*uRad);
+  vec2 h=put(v), n=normalize(put(w)-h+1e-6); h+=vec2(-n.y,n.x)*s*uWidth*uDpr; vA=a; vPx=s*uWidth; vP=p; vD=clamp((v.z-see(vec3(0.)).z)/uRad,-1.,1.);
+  gl_Position=vec4(h.x/uRes.x*2.-1.,1.-h.y/uRes.y*2.,0.,1.); }`;
+export const ORBIT_FS = HEAD + `
+in float vA, vPx, vD; in vec3 vP; uniform vec3 uE, uLine, uTint; uniform float uHead, uBase, uTrail, uGlow, uOpacity, uCore; out vec4 o;
+void main(){ vec3 d=vP-uE; float L=length(d); d/=L; float b=-dot(uE,d), q=b*b-dot(uE,uE)+1.; float hid=b>0.&&q>0.?step(b-sqrt(q),L):0.; if(hid>.5) discard;
+  float px=abs(vPx), core=1.-smoothstep(uCore-.45,uCore+.55,px), halo=exp(-px*px*.42), behind=fract((uHead-vA)/6.283185), trail=exp(-behind*uTrail)*smoothstep(1.,.994,behind), near=mix(.22,1.,smoothstep(-.9,.75,vD));
+  vec3 c=mix(uLine,uTint,clamp(trail*1.15,0.,.85)); float l=core*(uBase+trail)+halo*trail*uGlow; o=vec4(c*min(l*near*uOpacity,1.),0.); }`;
+
+/* a point of light: a crisp centre in a soft halo */
+export const SPARK_VS = HEAD + `
+uniform vec2 uRes, uAt; uniform float uSize; out vec2 vU; void main(){ vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1); vU=c*2.-1.; vec2 p=uAt+vU*uSize; gl_Position=vec4(p.x/uRes.x*2.-1.,1.-p.y/uRes.y*2.,0.,1.); }`;
+export const SPARK_FS = HEAD + `
+in vec2 vU; uniform vec3 uTint; uniform float uAlpha; out vec4 o;
+void main(){ float r=length(vU); if(r>1.) discard; float a=r<.13?1.:r<.19?mix(1.,.46,(r-.13)/.06):r<.36?mix(.46,.14,(r-.19)/.17):r<.65?mix(.14,.03,(r-.36)/.29):mix(.03,0.,(r-.65)/.35); o=vec4(uTint*a*uAlpha,0.); }`;
+
+/* the route: one thin line of light through its stops, with a pulse running along it */
+export const ROUTE_VS = HEAD + `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; uniform vec2 uRes, uCen; uniform float uF, uDpr; uniform vec3 uE, uR, uU, uB; out float vAt, vPx;
+vec3 see(vec3 p){ vec3 d=p-uE; return vec3(dot(d,uR),dot(d,uU),dot(d,uB)); } vec2 put(vec3 v){ return vec2(uCen.x+v.x*uF/-v.z, uCen.y-v.y*uF/-v.z); }
+void main(){ float s=float(gl_VertexID&1)*2.-1.; vec2 h=put(see(aP)), n=normalize(put(see(aN))-h+1e-6); h+=vec2(-n.y,n.x)*s*6.*uDpr; vAt=float(gl_VertexID>>1)/220.; vPx=s*6.; gl_Position=vec4(h.x/uRes.x*2.-1.,1.-h.y/uRes.y*2.,0.,1.); }`;
+export const ROUTE_FS = HEAD + `
+in float vAt, vPx; uniform float uDraw, uPulse, uAlpha; out vec4 o;
+void main(){ if(vAt>uDraw) discard; float px=abs(vPx), core=1.-smoothstep(.25,1.15,px), halo=exp(-px*px*.30), g=uPulse-vAt, pulse=g>0.?exp(-g*14.):exp(g*160.); o=vec4(vec3(1.,.905,.759)*(core*(.42+pulse)+halo*(.06+pulse*.35))*uAlpha,0.); }`;
+
+/* every street lamp of Edinburgh, where it would stand: metres from one person on the Castle Esplanade */
+export const LAMPS_VS = HEAD + `
+layout(location=0) in vec3 aP; layout(location=1) in vec2 aB;
+uniform mat4 uM, uMk; uniform float uDpr, uTime, uGain, uSize, uHide; uniform vec2 uLoHi; uniform highp sampler2D uZ; uniform ivec2 uN; out float vB, vH;
+void main(){ vec4 p=vec4(aP.x/3.,aP.z/20.,-aP.y/3.,1.), c=uM*p; gl_Position=c; float vis=c.w>1.?1.:0.;
+  if(uHide>.5){ vec4 k=uMk*p; vec2 u=vec2(k.x/k.w*.5+.5,.5-k.y/k.w*.5); if(k.w>0.&&u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ vec4 e=texelFetch(uZ,ivec2(u*vec2(uN-1)+.5),0); float z=exp(uLoHi.x+(e.r*65280.+e.g*255.)/65535.*uLoHi.y); vis*=smoothstep(26.,8.,k.w-z); } }
+  vB=vis*uGain*(.35+.65*aB.x)*(.88+.12*sin(uTime*1.6+aB.y*44.)); vH=aB.y; gl_PointSize=vB<.004?0.:uDpr*uSize*(.62+.55*aB.x)+1.; }`;
+export const LAMPS_FS = HEAD + `
+in float vB, vH; out vec4 o; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=(smoothstep(.42,.12,d)+.34*exp(-d*d*5.)*smoothstep(1.,.7,d))*vB; o=vec4(mix(vec3(1.,.50,.18),vec3(1.,.82,.56),smoothstep(.55,1.,vH)+smoothstep(.45,.1,d)*.35)*a,0.); }`;
+
+/* Edinburgh: each picture is laid over the distances it was taken at, so the camera can move through it */
+export const RELIEF_VS = HEAD + `
+uniform highp sampler2D uZ; uniform ivec2 uN; uniform int uStep; uniform vec4 uK; uniform vec2 uLoHi; uniform mat4 uM; uniform vec3 uEye, uRt, uUp, uBk; out vec3 vQ, vW;
+void main(){ ivec2 p=min(ivec2(gl_VertexID>>1,gl_InstanceID+(gl_VertexID&1))*uStep,uN-1); vec4 e=texelFetch(uZ,p,0); float z=exp(uLoHi.x+(e.r*65280.+e.g*255.)/65535.*uLoHi.y); vec2 u=vec2(p)/vec2(uN-1);
+  vec3 P=vec3((u.x-uK.z)*z*uK.x,(uK.w-u.y)*z*uK.y,-z); gl_Position=uM*vec4(P,1.); vQ=vec3(u*z,z); vW=uEye+P.x*uRt+P.y*uUp+P.z*uBk; }`;
+export const RELIEF_FS = HEAD + `
+in vec3 vQ, vW; uniform sampler2D uA, uC; uniform float uMix, uAlpha, uGain, uSolo, uRound; uniform vec3 uFeather; out vec4 o;
+${NOISE}void main(){ vec2 u=vQ.xy/vQ.z; vec3 c=texture(uA,u).rgb; if(uMix>.001) c=mix(c,texture(uC,u).rgb,uMix); float a=uAlpha;
+  if(uFeather.x+uFeather.y+uFeather.z>0.){ vec3 e=smoothstep(vec3(0.),max(uFeather,vec3(1e-4)),vec3(min(u.x,1.-u.x),u.y,1.-u.y)); a*=e.x*e.y*e.z; if(uRound>0.){ vec2 q=(u-.5)*2.; a*=mix(1.,smoothstep(1.02,.42,length(q)),uRound); } }
+  if(uSolo>.001){ float r=length(vW.xz), k=smoothstep(.62,.50,r)*smoothstep(.015,.06,vW.y); c*=mix(1.,k,uSolo); }
+  c+=dither(gl_FragCoord.xy)*.8; o=vec4(c*uGain*a,a); }`;
 
 /* the table, seen from above */
 export const TABLE_FS = HEAD + `
@@ -218,17 +224,4 @@ void main(){
     c=mix(c,vec3(0.),disc*(1.-hole));
   }
   o=vec4(c,1.)*uAlpha;
-}`;
-
-/* red light on the floor under the body */
-export const FLOOR_FS = HEAD + `
-uniform vec2 uRes, uCen; uniform vec2 uSize; uniform float uAlpha; out vec4 o;
-${NOISE}
-void main(){
-  vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y), q=(px-uCen)/uSize; float r=length(q);
-  float fw=fwidth(r)*1.4;
-  float ring=smoothstep(fw*1.6,0.,abs(r-1.))*.85*smoothstep(-1.1,.8,q.y);
-  float glow=exp(-r*r*1.5)*.26+exp(-abs(r-1.)*7.)*.16*smoothstep(-1.,1.,q.y);
-  vec3 c=vec3(1.,.36,.22)*ring+vec3(.95,.13,.07)*glow;
-  o=vec4((c+dither(px)*glow)*uAlpha,0.);
 }`;

@@ -1,5 +1,5 @@
 // Pasbean's page. Scrolling moves one number, T, along a timeline; everything on screen is a function of T.
-import { Stage, EDINBURGH, REST } from './stage.js';
+import { Stage, CATS, STOPS, FAR, focalFor, pose, rise } from './stage.js';
 import { NeuronView } from './neuron.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -10,336 +10,255 @@ const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
 const smooth = (a, b, x) => ease((x - a) / (b - a));
 const logLerp = (a, b, t) => Math.exp(lerp(Math.log(a), Math.log(b), t));
 const mix2 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
-const EARTH_R = 6.371e6;
-
-/* ---------- language ---------- */
-const lang = () => root.dataset.lang;
-function setLang(l) {
-  root.dataset.lang = l; root.lang = l === 'zh' ? 'zh-CN' : 'en';
-  try { localStorage.setItem('lang', l); } catch {}
-  for (const im of $$('img[data-zh]')) im.src = im.dataset[l];
-  for (const el of $$('[data-zh]:not(img)')) el.setAttribute('aria-label', el.dataset[l]);
-  $('#lang').setAttribute('aria-label', l === 'zh' ? 'Switch to English' : '切换到中文');
-  dirty = true; layout?.();
-}
-let dirty = true, layout = null;
-$('#lang').onclick = () => setLang(lang() === 'zh' ? 'en' : 'zh');
+const EARTH_R = 6.371e6, SPACE = (FAR - 1) * EARTH_R, REST = 1000, MAN = 1.7075 * 1.05;
 
 /* ---------- timeline, in screen heights ---------- */
-const PARTS = [['hero', .85], ['orbit', 1.6], ['toCity', 2.5], ['city', 2.2], ['toBody', 1.9], ['body', 2], ['toTable', 1.3], ['table', 1.5], ['toLine', 1], ['line', 2], ['toNeuron', 1.1], ['neuron', 1.2]];
+const PARTS = [['hero', .9], ['orbit', 1.6], ['toCity', 2.7], ['city', 2.2], ['toBody', 3], ['body', 2.9], ['toTable', 1.5], ['table', 1.5], ['toLine', 1], ['line', 2], ['toNeuron', 1.1], ['neuron', 1.2]];
 const at = {}; let LEN = 0;
 for (const [k, n] of PARTS) { at[k] = [LEN, LEN + n]; LEN += n; }
 const within = (k, T) => clamp((T - at[k][0]) / (at[k][1] - at[k][0]));
 const on = (T, a, b, c, d) => smooth(a, b, T) * (1 - smooth(c, d, T));
-
-const WORDS = {
-  zh: { ask: '“我想做一档播客”', route: ['选题', '录音', '剪辑', '发布'], stops: ['星球', '城市', '身体', '圆桌', '句子', '神经元'], jump: '跳到', moves: { lateralRaise: '哑铃侧平举', barbellCurl: '杠铃弯举', squat: '杠铃深蹲' } },
-  en: { ask: '“I want to start a podcast”', route: ['Plan', 'Record', 'Edit', 'Publish'], stops: ['Planet', 'City', 'Body', 'Table', 'Sentence', 'Neuron'], jump: 'Go to', moves: { lateralRaise: 'Dumbbell lateral raise', barbellCurl: 'Barbell curl', squat: 'Barbell squat' } },
-};
 const mid = (k, f) => at[k][0] + (at[k][1] - at[k][0]) * f;
-const STOPS = [[12.742e6, mid('orbit', .80)], [2e4, mid('city', .60)], [1.7, mid('body', .5)], [1, mid('table', .5)], [.1, mid('line', .86)], [2e-5, mid('neuron', .7)]];
+
+const ASK = '“Start a podcast”', NAMES = ['Planet', 'City', 'Body', 'Table', 'Sentence', 'Neuron'];
+const MOVES = {
+  lateralRaise: { part: 'Side deltoid', name: 'Dumbbell lateral raise', cue: 'Stop at shoulder height, no shrugging', at: [.192, 1.385, .06], turn: 0, fit: [.80, .055] },
+  barbellCurl: { part: 'Biceps', name: 'Barbell curl', cue: 'Keep the upper arms still against the body', at: [.226, 1.18, .05], turn: 1, fit: [.80, .055] },
+  squat: { part: 'Quads', name: 'Barbell squat', cue: 'Brace, and let the knees follow the toes', at: [.105, .66, .09], turn: 2, fit: [.645, -.050] },
+};
+const STOPSAT = [[12.742e6, mid('orbit', .80)], [2e4, mid('city', .60)], [1.7, mid('body', .55)], [1, mid('table', .5)], [.1, mid('line', .86)], [2e-5, mid('neuron', .7)]];
 
 /* ---------- start ---------- */
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let stage = null;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer: coarse)').matches;
+let stage = null, dirty = true;
 if (!calm) { try { stage = new Stage($('#gl'), BASE); } catch (e) { console.warn('No WebGL2, showing the plain page.', e.message); } }
-if (stage) start(); else setLang(lang());
+if (stage) start();
 
 function start() {
-  root.classList.add('live');
-  const zoom = $('#zoom'), box = $('.stage'), net = $('#net'), scrim = $('.scrim'), rewrite = $('.rewrite'), talk = $('.talk'), spots = $('.spots'), sun = $('.sun');
-  const beats = Object.fromEntries($$('.beat').map((b) => [b.dataset.beat, b]));
-  const narrow = matchMedia('(max-width: 820px), (max-aspect-ratio: 4/5)');
-  const view = new NeuronView(net);
-  let W = 0, H = 0, SH = 0, wide = true, goal = 0, T = 0, time = 0, last = performance.now(), near = true, A = {}, cov = 1.2;
+  root.classList.add('live'); stage.modest = touch;
+  const zoom = $('#zoom'), box = $('.stage'), net = $('#net'), scrim = $('.scrim'), veil = $('.veil'), shade = $('.shade'), rewrite = $('.rewrite'), talk = $('.talk'), spots = $('.spots'), sun = $('.sun'), flesh = $('#body'), back = $('.phone.back'), face = $('.phone.face');
+  const beats = Object.fromEntries($$('.beat').map((b) => [b.dataset.beat, b])), narrow = matchMedia('(max-width: 820px), (max-aspect-ratio: 4/5)'), view = new NeuronView(net);
+  let W = 0, H = 0, SH = 0, wide = true, goal = 0, T = 0, time = 0, last = performance.now(), near = true, A = {}, dpr = 1;
+
+  /* names beside the lights of the globe */
+  const names = $('.names3'), orbitNames = CATS.map(([n]) => { const s = document.createElement('span'); s.textContent = n; names.append(s); return s; });
+  const stopNames = STOPS.map(([n, k, c], i) => { const s = document.createElement('span'); s.className = 'stop'; s.innerHTML = `<i style="color:${c}">${i + 1}</i><b>${n}</b><small>${k}</small>`; names.append(s); return s; });
+
+  /* the app's dial: five parts of the body, the one being shown under the red mark */
+  const PARTSOF = ['Shoulders', 'Arms', 'Legs', 'Back', 'Chest'], turns = $('.turns', face), polar = (a, r) => [Math.sin(a) * r, -Math.cos(a) * r].map((v) => v.toFixed(2)).join(' ');
+  $('.ticks', face).innerHTML = [[120, 4], [12, 8]].map(([n, l]) => `<path d="${Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2; return `M${polar(a, 121)}L${polar(a, 121 - l)}`; }).join('')}"/>`).join('');
+  turns.innerHTML = PARTSOF.map((n, i) => `<text transform="rotate(${i * 72}) translate(0 -85.500)">${n}</text>`).join(''); turns.style.transform = 'rotate(36deg)';
 
   /* sizes that depend on the screen */
-  layout = () => {
-    W = box.clientWidth; H = box.clientHeight; SH = $('.hud').clientHeight; wide = !narrow.matches;
-    zoom.style.height = (LEN + 1) * H + 'px';
-    stage.resize(W, H, Math.min(devicePixelRatio || 1, 2)); view.resize(W, H, devicePixelRatio || 1);
-    const s = SH / H;                                             // part of the picture above a phone's toolbar
-    A = wide ? { planet: [.665, .47], orbit: [.665, .47], city: [.645, .43], body: [.665, .475], table: [.635, .455] }
-             : { planet: [.5, .335 * s], orbit: [.5, .30 * s], city: [.64, .385 * s], body: [.5, .335 * s], table: [.5, .315 * s] };
-    A.rPlanet = wide ? .335 * H : .50 * W; A.rOrbit = wide ? .285 * H : Math.min(.335 * W, .19 * H);
-    A.rTable = wide ? Math.min(.36 * H, .235 * W) : Math.min(.455 * W, .245 * H);
-    cov = stage.cover(A.city);
-    const tall = (wide ? .70 : .475) * SH;                        // height of the body on screen
-    A.dBody = (cov * H * 1.73) / (2 * tall * Math.tan(19 * Math.PI / 180));
-    A.net = wide ? { x: W * .47, y: H * .13, w: W * .53 - Math.max(20, W * .05), h: SH - 92 - H * .19 } : { x: 20, y: 74, w: W - 40, h: SH * .47 - 74 };
-    buildRule(); dirty = true; measure();
+  const layout = () => {
+    W = box.clientWidth; H = box.clientHeight; SH = $('.hud').clientHeight; wide = !narrow.matches; zoom.style.height = (LEN + 1) * H + 'px';
+    dpr = Math.min(devicePixelRatio || 1, 3); dpr = Math.min(dpr, Math.sqrt(1.15e7 / (W * H))); stage.resize(W, H, dpr); view.resize(W, H, Math.min(devicePixelRatio || 1, 2, Math.sqrt(8e6 / (W * H)))); flesh3?.resize(W, H, bodyDpr());
+    const s = SH / H, C = stage.at;                               // C: where the city and the body stand
+    // on a narrow screen the picture gets what the words leave free above them
+    const free = (k) => SH - 96 - beats[k].offsetHeight - 62;
+    if (wide) { A = { hero: [.662 * W, .455 * H], orbit: [.665 * W, .455 * H], table: [.635 * W, .455 * H], rHero: Math.min(.275 * H, .192 * W), rOrbit: Math.min(.40 * H, .28 * W), rTable: Math.min(.36 * H, .235 * W) }; }
+    else { const h = free('hero'), o = free('orbit'), t = free('table'), rh = Math.min(.285 * W, h * .36), ro = Math.min(.42 * W, (o - 42) / 2.16), rt = Math.min(.455 * W, (t - 44) / 2); A = { hero: [.5 * W, 62 + h * .5], orbit: [.5 * W, 62 + (o - 42 - 2.16 * ro) / 2 + ro], table: [.5 * W, 62 + (t - 44 - 2 * rt) / 2 + rt], rHero: rh, rOrbit: ro, rTable: rt }; }
+    A.at = C; A.F = stage.focal; const tall = (wide ? .70 : .475) * SH; A.d = A.F * MAN / tall;
+    // the phone: as tall as the app needs for a body of that size
+    const words = beats.body.offsetHeight, ph = wide ? Math.min(.80 * SH, SH - 176) : clamp(SH - 96 - words - 62 - 16, 250, .56 * SH), pw = ph * .4813, py = wide ? 84 + (SH - 104 - 84) / 2 : 62 + ph / 2; A.phone = { h: ph, w: pw, x: wide ? C[0] : Math.max(pw / 2 + 26, W * .5 - 44), y: py, tall }; A.net = wide ? { x: W * .47, y: H * .13, w: W * .53 - Math.max(20, W * .05), h: SH - 92 - H * .19 } : { x: 20, y: 74, w: W - 40, h: SH - 96 - beats.neuron.offsetHeight - 74 - 16 };
+    buildRule(); dirty = true; measure(); wake();
   };
-  const altFor = (r) => Math.sqrt(1 + (H / 2 / (r * Math.tan(17 * Math.PI / 180))) ** 2) - 1;
-  const measure = () => { goal = clamp(-zoom.getBoundingClientRect().top / H, 0, LEN); };
+  const measure = () => { goal = clamp(-zoom.getBoundingClientRect().top / H, 0, LEN); wake(); };
   addEventListener('scroll', measure, { passive: true });
-  let width = 0; addEventListener('resize', () => { if (innerWidth !== width || wide) { width = innerWidth; layout(); } });
-  narrow.addEventListener('change', () => layout());
-  new IntersectionObserver((e) => { near = e[0].isIntersecting; }).observe(box);
+  let width = 0; addEventListener('resize', () => { if (innerWidth !== width || wide) { width = innerWidth; layout(); } }); narrow.addEventListener('change', () => layout());
+  new IntersectionObserver((e) => { near = e[0].isIntersecting; wake(); }).observe(box);
 
   /* ---------- what size are we looking at? ---------- */
-  const distance = (T) => {                                       // metres from the subject, planet to person
-    const d0 = altFor(A.rOrbit) * EARTH_R;
-    if (T < at.toCity[1]) return logLerp(d0, 9000, ease(within('toCity', T)));
-    if (T < at.city[1]) { const u = within('city', T); return u < .5 ? logLerp(9000, REST, ease(u * 2)) : lerp(REST, REST * .92, (u - .5) * 2); }
-    if (T < at.toBody[1]) return logLerp(REST * .92, A.dBody, ease(within('toBody', T) / .68));
-    if (T < at.body[1]) return A.dBody * lerp(1, .97, within('body', T));
-    return logLerp(A.dBody * .97, .36, ease(within('toTable', T) / .72));
+  const distance = (T) => {                                       // metres from the subject, globe to person
+    if (T < at.toCity[1]) return logLerp(SPACE, REST, ease(within('toCity', T)) ** .94);
+    if (T < at.city[1]) return lerp(REST, REST * .93, within('city', T));
+    return logLerp(REST * .93, A.d, ease(within('toBody', T) / .74));
   };
   const L = Math.log10;
   const size = (T) => {                                           // its logarithm, for the slide rule
     if (T <= at.toCity[0]) return L(12.742e6);
     if (T < at.toBody[1]) { const v = Math.min(L(12.742e6), L(distance(T) * 1.1)); return T < at.toBody[0] ? v : lerp(v, L(1.7), smooth(.6, 1, within('toBody', T))); }
-    if (T < at.body[1]) return L(1.7);
-    if (T < at.toTable[1]) return lerp(L(1.7), 0, ease(within('toTable', T)));
-    if (T < at.table[1]) return 0;
-    if (T < at.toLine[1]) return lerp(0, -1, ease(within('toLine', T)));
-    if (T < at.line[1]) return -1;
-    return lerp(-1, L(2e-5), ease(within('toNeuron', T)));
+    if (T < at.body[1]) return L(1.7); if (T < at.toTable[1]) return lerp(L(1.7), 0, ease(within('toTable', T))); if (T < at.table[1]) return 0;
+    if (T < at.toLine[1]) return lerp(0, -1, ease(within('toLine', T))); if (T < at.line[1]) return -1; return lerp(-1, L(2e-5), ease(within('toNeuron', T)));
   };
   const say = (lg) => {
     const m = 10 ** lg, f = (x, d) => x.toLocaleString('en', { maximumFractionDigits: d, minimumFractionDigits: d });
-    if (m >= 1e4) return f(m / 1e3, 0) + ' km'; if (m >= 1e3) return f(m / 1e3, 1) + ' km';
-    if (m >= 10) return f(m, 0) + ' m'; if (m >= .995) return f(m, m < 1.05 ? 0 : 1) + ' m';
-    if (m >= .0095) return f(m * 100, m < .0995 ? 1 : 0) + ' cm'; if (m >= .00095) return f(m * 1e3, 1) + ' mm';
-    return f(m * 1e3, m < .000095 ? 2 : 2) + ' mm';
+    if (m >= 1e4) return f(m / 1e3, 0) + ' km'; if (m >= 1e3) return f(m / 1e3, 1) + ' km'; if (m >= 10) return f(m, 0) + ' m'; if (m >= .995) return f(m, m < 1.05 ? 0 : 1) + ' m';
+    if (m >= .0095) return f(m * 100, m < .0995 ? 1 : 0) + ' cm'; if (m >= .00095) return f(m * 1e3, 1) + ' mm'; return f(m * 1e3, 2) + ' mm';
   };
 
   /* ---------- slide rule ---------- */
-  const DEC = 188, TOP = 7.9, dial = $('#dial'), rule = $('.rule'), read = $('.read'), marks = $('.rule ol');
-  const xOf = (lg) => (TOP - lg) * DEC; let samples = [];
+  const DEC = 188, TOP = 7.9, dial = $('#dial'), rule = $('.rule'), read = $('.read'), marks = $('.rule ol'), xOf = (lg) => (TOP - lg) * DEC; let samples = [];
   function buildRule() {
-    let d = '', D = '';
-    for (let e = 7; e >= -6; e--) for (let k = 1; k < 10; k++) { const x = xOf(e + Math.log10(k)).toFixed(1); if (k === 1) D += `M${x} 0V16`; else d += `M${x} 0V${k === 5 ? 10 : 6}`; }
-    $('.rule svg').innerHTML = `<path d="${d}" stroke-width="1" opacity=".6"/><path d="${D}" stroke-width="1.5"/>`;
-    const w = WORDS[lang()];
-    marks.innerHTML = STOPS.map(([m], i) => `<li style="left:${xOf(L(m)).toFixed(1)}px"><button type="button" data-i="${i}" aria-label="${w.jump} ${w.stops[i]}">${w.stops[i]}</button></li>`).join('');
-    samples = Array.from({ length: 1600 }, (_, i) => { const t = (i / 1599) * LEN; return [t, size(t)]; });
+    let d = '', D = ''; for (let e = 7; e >= -6; e--) for (let k = 1; k < 10; k++) { const x = xOf(e + Math.log10(k)).toFixed(1); if (k === 1) D += `M${x} 0V16`; else d += `M${x} 0V${k === 5 ? 10 : 6}`; }
+    $('.rule svg').innerHTML = `<path d="${d}" stroke-width="1" opacity=".6"/><path d="${D}" stroke-width="1.5"/>`; marks.innerHTML = STOPSAT.map(([m], i) => `<li style="left:${xOf(L(m)).toFixed(1)}px"><button type="button" data-i="${i}" aria-label="Go to ${NAMES[i]}">${NAMES[i]}</button></li>`).join('');
+    stopNow = -1; samples = Array.from({ length: 1600 }, (_, i) => { const t = (i / 1599) * LEN; return [t, size(t)]; });
   }
-  const toT = (lg, dir) => {                                      // where on the timeline that size is
-    if (dir < 0) { const s = samples.find((s) => s[1] <= lg); return s ? s[0] : at.neuron[0]; }
-    for (let i = samples.length - 1; i >= 0; i--) if (samples[i][1] >= lg) return samples[i][0]; return at.orbit[0];
-  };
-  const pageY = (t) => zoom.offsetTop + t * H;
-  let flight = 0;
-  const stopFlight = () => { cancelAnimationFrame(flight); flight = 0; };
-  function fly(t) {
-    stopFlight(); const y0 = scrollY, y1 = pageY(t), t0 = performance.now(), ms = clamp(900 + 620 * Math.abs(y1 - y0) / H, 1000, 7000);
-    const go = (n) => { const u = clamp((n - t0) / ms); scrollTo({ top: lerp(y0, y1, ease(u)), behavior: 'instant' }); flight = u < 1 ? requestAnimationFrame(go) : 0; }; flight = requestAnimationFrame(go);
-  }
+  const toT = (lg, dir) => { if (dir < 0) { const s = samples.find((s) => s[1] <= lg); return s ? s[0] : at.neuron[0]; } for (let i = samples.length - 1; i >= 0; i--) if (samples[i][1] >= lg) return samples[i][0]; return at.orbit[0]; };
+  const pageY = (t) => zoom.offsetTop + t * H; let flight = 0; const stopFlight = () => { cancelAnimationFrame(flight); flight = 0; };
+  function fly(t) { stopFlight(); const y0 = scrollY, y1 = pageY(t), t0 = performance.now(), ms = clamp(900 + 620 * Math.abs(y1 - y0) / H, 1000, 6500), go = (n) => { const u = clamp((n - t0) / ms); scrollTo({ top: lerp(y0, y1, ease(u)), behavior: 'instant' }); flight = u < 1 ? requestAnimationFrame(go) : 0; }; flight = requestAnimationFrame(go); }
   for (const e of ['wheel', 'touchstart', 'keydown']) addEventListener(e, stopFlight, { passive: true });
   let drag = null, dragged = false;
   dial.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, lg: size(goal), prev: e.clientX, id: e.pointerId }; dragged = false; stopFlight(); });
-  dial.addEventListener('pointermove', (e) => {
-    if (!drag) return; const dx = e.clientX - drag.x; if (!dragged && Math.abs(dx) < 5) return;
-    if (!dragged) { dragged = true; try { dial.setPointerCapture(drag.id); } catch {} }
-    const dir = e.clientX - drag.prev; drag.prev = e.clientX; if (!dir) return;
-    scrollTo({ top: pageY(toT(clamp(drag.lg + dx / DEC, L(2e-5), L(12.742e6)), dir)), behavior: 'instant' });
-  });
+  dial.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (!dragged && Math.abs(dx) < 5) return; if (!dragged) { dragged = true; try { dial.setPointerCapture(drag.id); } catch {} } const dir = e.clientX - drag.prev; drag.prev = e.clientX; if (!dir) return; scrollTo({ top: pageY(toT(clamp(drag.lg + dx / DEC, L(2e-5), L(12.742e6)), dir)), behavior: 'instant' }); });
   for (const e of ['pointerup', 'pointercancel']) dial.addEventListener(e, () => { drag = null; setTimeout(() => { dragged = false; }, 0); });
-  marks.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !dragged) fly(STOPS[+b.dataset.i][1]); });
-  $('.mark').addEventListener('click', (e) => { e.preventDefault(); if (near && scrollY > H) fly(0); else scrollTo({ top: 0, behavior: 'instant' }); });
+  marks.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !dragged) fly(STOPSAT[+b.dataset.i][1]); });
+  $('.mark').addEventListener('click', (e) => { e.preventDefault(); if (under === null && scrollY > H) fly(0); else scrollTo({ top: 0, behavior: 'instant' }); });
 
-  /* ---------- turning the planet and the body by hand ---------- */
-  let lon = 18, spin = 0, turnBy = 0, turnV = 0, grab = null;
+  /* ---------- turning the globe and the body by hand, leaning over the city ---------- */
+  let push = 0, turnBy = 0, turnV = 0, grab = null, lean = [0, 0], leanTo = [0, 0];
   box.addEventListener('pointerdown', (e) => { if (e.target.closest('.dial,a,button,input,label')) return; grab = { x: e.clientX }; });
   addEventListener('pointermove', (e) => {
-    if (!grab) return; const dx = e.clientX - grab.x; grab.x = e.clientX;
-    if (T < at.toCity[0] + .2) { lon -= dx * .22; spin = -dx * 9; } else if (T > at.body[0] - .2 && T < at.body[1]) { turnBy += dx * .085; turnV = 0; }
-  });
+    if (!touch) leanTo = [(e.clientX / innerWidth - .5) * 2, (e.clientY / innerHeight - .5) * 2]; if (!grab) return wake(); const dx = e.clientX - grab.x; grab.x = e.clientX;
+    if (T < at.toCity[0] + .2) { stage.spin += dx * .0042; push = dx * .16; } else if (T > at.body[0] - .2 && T < at.body[1]) { turnBy += dx * .0085; turnV = dx * .4; }
+  }, { passive: true });
   for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => { grab = null; });
 
-  /* ---------- body frames and exercises ---------- */
-  const frames = Array(48).fill(null); let asked = false;
-  function loadBody() {
-    if (asked) return; asked = true;
-    const order = [24, 0, 12, 36, 18, 6, 30, 42]; for (let i = 0; i < 48; i++) if (!order.includes(i)) order.push(i);
-    let k = 0; const next = () => { if (k >= order.length) return; const i = order[k++], im = new Image(); im.src = `${BASE}body/turn/${String(i).padStart(2, '0')}.webp`; im.decode().then(() => { frames[i] = im; }).catch(() => {}).finally(next); };
-    for (let n = 0; n < 6; n++) next();
+  /* ---------- the body, live ---------- */
+  let flesh3 = null, bodyAsked = false, bodyScale = 1; const still = $('.still'); const bodyDpr = () => Math.min(devicePixelRatio || 1, touch ? 2.5 : 2, Math.sqrt(8.5e6 / (W * H))) * bodyScale;
+  async function loadBody() { if (bodyAsked) return; bodyAsked = true; try { const m = await import('./body.js'), b = new m.Body(flesh, BASE + 'body/'); b.resize(W, H, bodyDpr()); flesh3 = b; await b.load(); for (const k of Object.keys(MOVES)) b.fetchMove(k).catch(() => {}); wake(); } catch (e) { console.warn('The 3D body did not load.', e); flesh3 = null; still.src = BASE + 'works/body.webp'; } }
+  let move = null, chosen = false, idle = 0, doing = 0, fit = [.80, .055];
+  function choose(k, byHand) {
+    if (byHand) chosen = true; move = move === k ? null : k; flesh3?.play(move); idle = 0; face.classList.toggle('doing', !!move); for (const b of $$('[data-move]', box)) b.setAttribute('aria-pressed', String(b.dataset.move === move));
+    if (move) { const m = MOVES[move]; $('.part', face).textContent = m.part; $('.what', face).textContent = m.name; $('.cue', face).textContent = m.cue; face._bars = null; }
+    const i = move ? MOVES[move].turn : -1; turns.style.transform = `rotate(${i < 0 ? 36 : -72 * i}deg)`; $$('text', turns).forEach((t, k) => t.classList.toggle('on', k === i)); $('.hub', face).textContent = i < 0 ? 'Full body' : PARTSOF[i]; $('.doing-now').textContent = move ? MOVES[move].name : ''; wake();
   }
-  const nearest = (f) => { if (frames[f]) return f; for (let d = 1; d < 25; d++) { if (frames[(f + d) % 48]) return (f + d) % 48; if (frames[(f - d + 48) % 48]) return (f - d + 48) % 48; } return -1; };
-  const moves = {}; let move = null;
-  function choose(k) {
-    move = move === k ? null : k;
-    if (move && !moves[move]) {
-      const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto', src: `${BASE}body/${move}.mp4` }); v.setAttribute('playsinline', '');
-      moves[move] = { el: v, level: 0 };
-    }
-    for (const [n, m] of Object.entries(moves)) { if (n === move) { m.el.currentTime = 0; m.el.play().catch(() => {}); } }
-    for (const b of $$('button', spots)) b.setAttribute('aria-pressed', String(b.dataset.move === move));
-    $('.doing').textContent = move ? WORDS[lang()].moves[move] : '';
-  }
-  spots.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) choose(b.dataset.move); });
+  /** The tempo bar: one length for each stretch of lifting, holding and lowering. */
+  function bars(m) { const run = []; for (const p of m.phase) { if (run.length && run[run.length - 1][0] === p) run[run.length - 1][1]++; else run.push([p, 1]); } $('.tempo', face).innerHTML = run.map(([p, n]) => `<s data-p="${p}" style="flex-grow:${n}"></s>`).join('') + '<u></u>'; return true; }
+  for (const b of $$('[data-move]', box)) b.addEventListener('click', () => choose(b.dataset.move, true));
 
   /* ---------- the hour ---------- */
-  const hour = $('#hour'); let byHand = false, tod = 1;
-  hour.addEventListener('input', () => { byHand = true; tod = hour.value / 100; });
-
+  const hour = $('#hour'); let byHand = false, tod = 1; hour.addEventListener('input', () => { byHand = true; tod = hour.value / 100; wake(); });
   $('#forget').onclick = () => view.reset();
 
   /* ---------- pieces of page that follow the picture ---------- */
   const show = (el, a) => { const v = a > .004 ? 'visible' : 'hidden'; if (el._v !== v) el.style.visibility = el._v = v; const o = a.toFixed(3); if (el._o !== o) el.style.opacity = el._o = o; };
   const place = (el, x, y, extra = '') => { const t = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${extra}`; if (el._t !== t) el.style.transform = el._t = t; };
   const times = {
-    hero: [-2, -1, at.hero[1] - .5, at.hero[1] - .08], orbit: [at.orbit[0] - .08, at.orbit[0] + .28, at.toCity[0], at.toCity[0] + .3],
-    city: [at.city[0] - .5, at.city[0] - .1, at.toBody[0], at.toBody[0] + .26], body: [at.body[0] - .12, at.body[0] + .22, at.toTable[0], at.toTable[0] + .22],
+    hero: [-2, -1, at.hero[1] - .5, at.hero[1] - .08], orbit: [at.orbit[0] - .08, at.orbit[0] + .28, at.toCity[0], at.toCity[0] + .3], city: [at.city[0] - .5, at.city[0] - .1, at.toBody[0], at.toBody[0] + .26], body: [at.body[0] - .1, at.body[0] + .28, at.toTable[0] - .1, at.toTable[0] + .16],
     table: [at.table[0] - .2, at.table[0] + .12, at.toLine[0], at.toLine[0] + .2], line: [at.line[0] - .08, at.line[0] + .22, at.toNeuron[0], at.toNeuron[0] + .2], neuron: [at.neuron[0] - .2, at.neuron[0] + .12, 99, 100],
   };
-  const route = $('.route'), rPath = $('path', route), rG = $('g', route), askEl = $('.ask i');
-  const NODES = [[-.62, -.44], [-.24, -.06], [.20, .17], [.60, .47]].map(([x, y]) => [x, y, Math.sqrt(1 - x * x - y * y)]);
-  function drawRoute(p, alt, f, a) {
-    show(route, a); if (a < .004) return;
-    let d = ''; const seg = 14, pts = [];
-    for (let i = 0; i < NODES.length - 1; i++) for (let s = i ? 1 : 0; s <= seg; s++) {
-      const u = s / seg, A0 = NODES[i], B0 = NODES[i + 1]; let v = A0.map((q, k) => lerp(q, B0[k], u)); const n = Math.hypot(...v), up = (1.012 + .085 * Math.sin(Math.PI * u)) / n; v = v.map((q) => q * up);
-      const [x, y] = stage.project(v, alt, f); d += `${d ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; if (s === 0 || s === seg) pts.push([x, y]);
-    }
-    rPath.setAttribute('d', d); rPath.style.strokeDashoffset = (1 - p).toFixed(4);
-    const w = WORDS[lang()].route, key = lang();
-    if (rG._k !== key) { rG._k = key; rG.innerHTML = w.map((t, i) => `<g><circle r="4.5"/><text x="${i === 3 ? 0 : 12}" y="${i === 3 ? -16 : 22}"><tspan>${i + 1}</tspan> ${t}</text></g>`).join(''); }
-    [...rG.children].forEach((g, i) => { g.setAttribute('transform', `translate(${pts[i][0].toFixed(1)} ${pts[i][1].toFixed(1)})`); g.style.opacity = smooth(i / 3 - .06, i / 3 + .02, p + (i ? 0 : .05)); });
-  }
+  const askEl = $('.ask i');
 
   let dot = { x: 0, y: 0, r: 4, ring: 0 };
   function sentence(T) {
-    const u = within('line', T), a = on(T, at.line[0] - .12, at.line[0] + .16, 99, 100), z = within('toNeuron', T);
-    show(rewrite, T < at.line[0] - .2 ? 0 : a * (1 - smooth(.30, .52, z))); if (T < at.line[0] - .25 || T > at.neuron[0]) return;
-    const set = (k, v) => { const s = v.toFixed(3); if (rewrite['_' + k] !== s) { rewrite.style.setProperty('--' + k, s); rewrite['_' + k] = s; dirty = true; } };
-    set('hit', smooth(.10, .32, u)); set('gone', smooth(.36, .60, u)); set('come', smooth(.42, .64, u)); set('dry', smooth(.68, .84, u));
-    const p = $$('p', rewrite).find((q) => q.offsetParent || getComputedStyle(q).display !== 'none'), st = $('.stop', p);
-    if (dirty) {                                                  // find the full stop while nothing is scaled
-      p.style.transform = 'none'; const r = st.getBoundingClientRect(), b = box.getBoundingClientRect(), q = p.getBoundingClientRect();
-      dot = { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2, r: Math.max(1.5, r.width / 2), ring: st.classList.contains('ring') ? 1 - .05 / .135 : 0, ox: r.left - q.left + r.width / 2, oy: r.top - q.top + r.height / 2 };
-      dirty = false; p._t = '';
-    }
-    const k = z > 0 ? stopR(z) / dot.r : 1; p.style.transformOrigin = `${dot.ox}px ${dot.oy}px`; p.style.transform = k > 1.0005 ? `scale(${Math.min(k, 40).toFixed(4)})` : 'none';
-    st.style.visibility = z > .001 ? 'hidden' : '';
+    const u = within('line', T), a = on(T, at.line[0] - .12, at.line[0] + .16, 99, 100), z = within('toNeuron', T); show(rewrite, T < at.line[0] - .2 ? 0 : a * (1 - smooth(.30, .52, z))); if (T < at.line[0] - .25 || T > at.neuron[0]) return;
+    const set = (k, v) => { const s = v.toFixed(3); if (rewrite['_' + k] !== s) { rewrite.style.setProperty('--' + k, s); rewrite['_' + k] = s; dirty = true; } }; set('hit', smooth(.10, .32, u)); set('gone', smooth(.36, .60, u)); set('come', smooth(.42, .64, u)); set('dry', smooth(.68, .84, u));
+    const p = $('p', rewrite), st = $('.stop', p);
+    if (dirty) { p.style.transform = 'none'; const r = st.getBoundingClientRect(), b = box.getBoundingClientRect(), q = p.getBoundingClientRect(); dot = { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2, r: Math.max(1.5, r.width / 2), ring: 0, ox: r.left - q.left + r.width / 2, oy: r.top - q.top + r.height / 2 }; dirty = false; }
+    const k = z > 0 ? stopR(z) / dot.r : 1; p.style.transformOrigin = `${dot.ox}px ${dot.oy}px`; p.style.transform = k > 1.0005 ? `scale(${Math.min(k, 40).toFixed(4)})` : 'none'; st.style.visibility = z > .001 ? 'hidden' : '';
   }
-  const far = () => 1.03 * Math.hypot(Math.max(dot.x, W - dot.x), Math.max(dot.y, H - dot.y));
-  const stopR = (z) => logLerp(dot.r, far(), ease(z / .88));
+  const far = () => 1.03 * Math.hypot(Math.max(dot.x, W - dot.x), Math.max(dot.y, H - dot.y)), stopR = (z) => logLerp(dot.r, far(), ease(z / .88));
 
-  let inkNow = '', stopNow = -1, sizeNow = '', under = null;
+  let inkNow = '', stopNow = -1, sizeNow = '', under = null, kept = false, warm = 0;
   const ink = (dark) => { const k = dark ? 'd' : 'l'; if (k === inkNow) return; inkNow = k; root.style.setProperty('--ink', dark ? '#0b0b0c' : '#fff'); root.style.setProperty('--off', dark ? '#fff' : '#000'); };
 
-  let kept = false;
   /* ---------- one picture ---------- */
   function draw(T, dt) {
-    const S = stage; S.begin();
-    const toCity = within('toCity', T), D = T < at.toTable[1] ? distance(T) : 1;
+    const S = stage, R = S.reel; S.begin(); const toCity = within('toCity', T), toBody = within('toBody', T), toTable = within('toTable', T), d = T < at.toTable[1] ? distance(T) : 1;
 
-    /* planet */
-    if (T < at.city[0]) {
-      const hero = smooth(at.hero[0] + .15, at.orbit[0] + .25, T), alt = T < at.toCity[0] ? logLerp(altFor(A.rPlanet), altFor(A.rOrbit), hero) : D / EARTH_R;
-      const f = T < at.toCity[0] ? mix2(A.planet, A.orbit, hero) : mix2(A.orbit, A.city, smooth(0, .5, toCity));
-      const w = smooth(0, .34, toCity); if (w < .02) { lon += (-2.1 + spin) * dt; spin *= Math.exp(-dt * 2.4); }
-      const home = EDINBURGH.lon + 360 * Math.round((lon - EDINBURGH.lon) / 360), k = 14000 / D;
-      if (k < 1.12 || !S.tex.get(S.cityPath({ id: 'g14000' }))?.ready) S.planet({ f, alt, lon: lerp(lon, home, w), lat: lerp(24, EDINBURGH.lat, w), time, orbits: 1 - smooth(.03, .26, toCity), alpha: 1, dim: smooth(.35, .75, toCity), grow: 1 + smooth(.2, .6, toCity) * .7, lights: 1 - smooth(.10, .5, k), local: smooth(4e6, 8e5, D) * (1 - smooth(.12, .7, k)) });
-      const o = within('orbit', T), words = WORDS[lang()].ask, n = Math.round(words.length * clamp((o - .14) / .24)); if (askEl._n !== n + words) { askEl.textContent = words.slice(0, n); askEl._n = n + words; }
-      drawRoute(smooth(.42, .84, o), alt, f, on(T, mid('orbit', .38), mid('orbit', .46), at.toCity[0] + .02, at.toCity[0] + .34));
-    } else show(route, 0);
-    if (T < at.body[0] + .7) {
-      if (T > at.hero[1] - .3) { S.wantCity(14000, REST); S.points('sky/scotland.bin', S.scotland); S.points('sky/streets.bin', S.streets); }
-      if (T > at.toCity[0] + .8) { S.wantCity(500, 200); S.wantTimes(); } if (T > at.city[0] + .2) { S.wantRun(); loadBody(); } kept = true;
-    } else { loadBody(); if (kept) { kept = false; S.dropCity(); } }
+    /* the globe */
+    const o = within('orbit', T), hero = smooth(.12, at.orbit[0] + .55, T), t = smooth(0, .42, toCity), planetOn = T < at.city[0] && !(d < 8300 && R.best(0) && R.z[0]);
+    if (planetOn) {
+      const r = lerp(A.rHero, A.rOrbit, hero), F0 = focalFor(r), k = smooth(.12, .80, toCity), F = lerp(F0, A.F, k), at0 = mix2(A.hero, A.orbit, hero), P = mix2(at0, A.at, smooth(0, .5, toCity)), home = -S.goal.lon * Math.PI / 180, two = Math.PI * 2;
+      if (toCity < .02) { S.turn(dt * (1 - .8 * smooth(.35, .5, o))); S.spin += push * dt; push *= Math.exp(-dt * 2.6); }
+      const cam = S.globe(t, d), goal0 = home + two * Math.round((S.spin - home) / two), spin = t >= 1 ? goal0 : lerp(S.spin, goal0, t), zoomed = (F / (d / EARTH_R)) / (F0 / (FAR - 1)), fade = 1 - smooth(.02, .24, toCity), route = smooth(.40, .56, o), level = lerp(1, .16, route), draw = 1 - (1 - smooth(0, 1, clamp((o - .42) / .36))) ** 1.6, shown = on(T, mid('orbit', .40), mid('orbit', .47), at.toCity[0], at.toCity[0] + .3);
+      S.planet({ cam, F, at: P, time, spin, home: goal0, d: d / EARTH_R, zoom: zoomed, cloud: 1 - smooth(1.5, 2.8, zoomed), quirk: 1 - t, sky: 1 - smooth(.2, .6, toCity), orbits: fade, level, lights: smooth(8.5e3, 2.6e4, d), draw, show: shown });
+      names3(cam, F, P, fade * (1 - route), draw, shown);
+      const n = Math.round(ASK.length * clamp((o - .10) / .24)); if (askEl._n !== n) { askEl.textContent = ASK.slice(0, n); askEl._n = n; }
+    } else show(names, 0);
 
-    /* city, down to one person */
-    const toBody = within('toBody', T), cityU = within('city', T);
-    if (T > at.toCity[0] && T < at.body[0] + .1) {
-      const auto = 1 + .94 * Math.sin(Math.PI * clamp((cityU - .60) / .38)); if (T >= at.toBody[0] || cityU < .45) byHand = false;
-      const want = byHand ? hour.value / 100 : T < at.toBody[0] ? auto : 1; tod += (want - tod) * Math.min(1, dt * (byHand ? 20 : 7)); if (!byHand && document.activeElement !== hour) hour.value = Math.round(tod * 100); else if (!byHand) hour.value = Math.round(tod * 100);
-      const dark = smooth(.64, .79, toBody), f = mix2(A.city, A.body, smooth(.10, .64, toBody));
-      if (dark < 1) S.city({ d: D, f, cover: cov, time: tod, clock: time, toPerson: smooth(0, .34, toBody), alpha: 1, gain: 1 - dark });
-      const skin = smooth(.80, .95, toBody); if (dark > 0 && skin < 1) S.person({ d: D, f, cover: cov, gain: dark * (1 - skin), fit: smooth(.64, .84, toBody) });
+    /* Edinburgh, from its street lamps down to one person */
+    if (T > .2) { R.open(); S.wantLamps(); if (T > at.orbit[0] + .3) R.ahead(); } if (T > at.toCity[0] + .5) loadBody(); R.work(T > at.toCity[0] ? 1 : 2);
+    if (T > at.toCity[0] && T < at.body[0] + .06) {
+      kept = true; const u = within('city', T), auto = 1 + .96 * Math.sin(Math.PI * clamp((u - .56) / .42)); if (T >= at.toBody[0] || u < .42) byHand = false; const want = byHand ? hour.value / 100 : T < at.toBody[0] ? auto : 1; tod += (want - tod) * Math.min(1, dt * (byHand ? 20 : 7)); if (!byHand) hour.value = Math.round(tod * 100);
+      const q = 1 - Math.exp(-dt * 3); lean = mix2(lean, leanTo, q); const sw = smooth(2500, 1000, d) * smooth(30, 400, d), cam = pose(d, rise(d), [lean[0] * .013 * sw, -lean[1] * .008 * sw]);
+      if (d < 3.5e5 && d > 9000) S.lamps(cam, 50732 * clamp(9000 / d + .02, .03, 1) ** .8, smooth(3.4e5, 1.2e5, d), lerp(1.7, 2.9, smooth(1.2e5, 1.4e4, d)), time);
+      if (d < 2.6e4) S.city({ d, cam, time: tod, gain: 1, solo: smooth(.70, .84, toBody) }); if (d <= 9000 && d > 1500) S.lamps(cam, 50732, .75 * smooth(2200, 6500, d), 2.6, time);
+      const night = clamp(tod - 1); if (night > .02 && d < 1300 && d > 600) S.lamps(cam, 50732, night ** 1.6, 5.2, time, true); busy(night > .02 || Math.hypot(lean[0] - leanTo[0], lean[1] - leanTo[1]) > .004);
+    } else if (kept && (T > at.body[0] + .5 || T < at.orbit[0])) { kept = false; R.rest(); }
+
+    /* the body, and the phone it lives in */
+    const b = within('body', T), skin = smooth(.84, .955, toBody) * (1 - smooth(.60, .74, toTable)), live = skin > .003 && T < at.toTable[1]; let ph = 0;
+    if (live && flesh3?.ready) {
+      ph = on(b, .13, .28, .87, .985); if (!grab) { turnBy += turnV * dt; turnV *= Math.exp(-dt * 3); if (b < .12 || b > .88 || move) turnBy *= Math.exp(-dt * 4); } const up = smooth(0, .62, toTable), P = A.phone, q4 = Math.min(1, dt * 4.5); doing += ((move ? 1 : 0) - doing) * q4; if (move) fit = doing < .05 ? MOVES[move].fit : mix2(fit, MOVES[move].fit, q4);
+      // at rest it stands to the left of the dial, as in the app; an exercise takes the middle
+      const z = lerp(1, A.phone.tall / (P.h * lerp(.63, fit[0], doing)), ph), dd = T < at.toTable[0] ? A.d * z : logLerp(A.d, .46, ease(toTable / .70)), el = lerp(4, 87, up);
+      const c = [lerp(lerp(A.at[0], P.x - P.w * .185 * (1 - doing), ph), A.table[0], smooth(.05, .62, toTable)), lerp(lerp(A.at[1], P.y + P.h * lerp(.034, fit[1], doing), ph), A.table[1], smooth(.05, .62, toTable))], F = A.F, ty = lerp(.95, 1.66, smooth(.02, .5, toTable));
+      flesh3.draw({ d: dd, el, ty, F, c, turn: Math.PI + Math.PI * ease(b / .20) + turnBy, floor: smooth(.9, 1, toBody) * (1 - smooth(0, .3, toTable)), scale: 1.05, clip: ph > .003 ? [P.x - P.w / 2, P.y - P.h / 2, P.w, P.h, ph] : null }, dt); busy(true);
+      const use = b > .32 && b < .84; if (!use) { if (move) choose(move); idle = 0; if (b < .1 || b > .95) chosen = false; } else { idle += dt; if (!chosen && !move && idle > 1.1) choose('lateralRaise'); else if (!chosen && move && idle > 8.6) { const k = Object.keys(MOVES); choose(k[(k.indexOf(move) + 1) % 3]); } }
+      if (move && flesh3.key === move) { if (!face._bars) face._bars = bars(flesh3.moves[move]); const n = $('.tempo u', face); n.style.left = (flesh3.u * 100).toFixed(1) + '%'; const p = flesh3.phase, w = p === 'c' ? 'Lift, breathe out' : p === 'e' ? 'Lower, breathe in' : 'Hold'; if (face._w !== w) { face._w = w; $('.now', face).textContent = w; $('.now', face).dataset.p = p; } }
     }
-    /* the body */
-    const toTable = within('toTable', T);
-    if (toBody > .78 && T < at.toTable[1]) {
-      const b = within('body', T), skin = smooth(.80, .95, toBody);
-      if (!grab && (b < .2 || b > .74 || move)) turnBy *= Math.exp(-dt * 4);
-      const turn = 24 + 24 * ease(b / .30) + 24 * ease((b - .72) / .28) + turnBy, i = nearest(((Math.round(turn) % 48) + 48) % 48);
-      const exact = frames[((Math.floor(turn) % 48) + 48) % 48] && frames[((Math.floor(turn) + 1) % 48 + 48) % 48];
-      if (move && (b < .06 || b > .94)) choose(move);
-      let busy = 0; for (const [n, m] of Object.entries(moves)) { const w = n === move && m.el.readyState >= 2 ? 1 : 0; m.level += (w - m.level) * Math.min(1, dt * 7); if (m.level < .004 && !w) { m.level = 0; if (!m.el.paused) m.el.pause(); } busy = Math.max(busy, m.level); }
-      const f = T < at.toTable[0] ? A.body : mix2(A.body, A.table, smooth(.08, .66, toTable)), m = S.perMetre(D, cov), focus = lerp(.86, 1.655, smooth(0, .5, toTable)), gone = smooth(.50, .70, toTable);
-      S.body({ f, perMetre: m, focus, frames, turn: exact ? turn : Math.max(0, i), gain: i < 0 ? 0 : skin * (1 - gone) * (1 - busy), floor: smooth(.84, 1, toBody) * (1 - smooth(0, .3, toTable)), moves: Object.values(moves) });
-      placeSpots(T, b, f, m / S.dpr, turn);
-    } else { show(spots, 0); if (move) choose(move); }
+    show(flesh, live && flesh3?.ready ? skin : 0); { const P = A.phone, y = P.y - P.h / 2, k = doing * ph, m = k < .01 ? 'none' : `linear-gradient(#000 ${(y + P.h * lerp(1.25, .725, k)).toFixed(0)}px,transparent ${(y + P.h * lerp(1.4, .865, k)).toFixed(0)}px)`; if (flesh._m !== m) flesh.style.maskImage = flesh.style.webkitMaskImage = flesh._m = m; } show(back, ph); show(face, ph); if (ph > .003) { const P = A.phone, s = P.h / 852 * lerp(1.10, 1, ph), x = P.x - 205 * s, y = P.y - 426 * s; for (const p of [back, face]) place(p, x, y, ` scale(${s.toFixed(4)})`); } { const a = live && still.src ? skin * (1 - smooth(0, .2, toTable)) : 0; show(still, a); if (a > .004) { const h = A.phone.tall / .86; still.style.height = h + 'px'; place(still, A.at[0] - h * .35, A.at[1] - h * .5); } } if (live) placeSpots(b); else { show(spots, 0); if (move) choose(move); }
 
     /* the table */
     const toLine = within('toLine', T);
     if (toTable > .44 && T < at.line[0]) {
-      const rad = A.rTable * lerp(.84, 1, 1 - (1 - clamp((toTable - .46) / .54)) ** 3) * Math.exp(Math.log(13) * ease(toLine / .9)), here = on(T, at.table[0] - .25, at.table[0] + .1, at.toLine[0], at.toLine[0] + .3);
-      const v = [0, 1, 2].map((k) => { let q = (time - 2.9 * k) % 8.7; if (q < 0) q += 8.7; return here * smooth(0, .35, q) * (1 - smooth(2.7, 3.9, q)); });
-      S.table({ f: A.table, rad, lit: smooth(.62, 1, toTable), alpha: smooth(.46, .64, toTable), time, paper: smooth(.1, .5, toLine), talk: v, sheet: [.40, .245] });
-      placeTalk(rad, v, on(T, at.table[0] - .22, at.table[0] + .1, at.toLine[0] + .12, at.toLine[0] + .42), toLine);
-      if (toLine > .5) S.page({ alpha: smooth(.55, .82, toLine), dot: [0, 0], r: 0, hole: 0 });
+      const rad = A.rTable * lerp(.86, 1, 1 - (1 - clamp((toTable - .5) / .5)) ** 3) * Math.exp(Math.log(13) * ease(toLine / .9)), here = on(T, at.table[0] - .25, at.table[0] + .1, at.toLine[0], at.toLine[0] + .3), v = [0, 1, 2].map((k) => { let q = (time - 2.9 * k) % 8.7; if (q < 0) q += 8.7; return here * smooth(0, .35, q) * (1 - smooth(2.7, 3.9, q)); });
+      S.table({ f: [A.table[0] / W, A.table[1] / H], rad, lit: smooth(.66, 1, toTable), alpha: smooth(.52, .70, toTable), time, paper: smooth(.1, .5, toLine), talk: v, sheet: [.40, .245] }); placeTalk(rad, v, on(T, at.table[0] - .22, at.table[0] + .1, at.toLine[0] + .12, at.toLine[0] + .42), toLine); if (toLine > .5) S.page({ alpha: smooth(.55, .82, toLine), dot: [0, 0], r: 0, hole: 0 }); busy(true);
     } else show(talk, 0);
 
     /* the sentence, and its full stop */
-    sentence(T);
-    const z = within('toNeuron', T);
-    if (T >= at.line[0] && z < .999) S.page({ alpha: 1, dot: [dot.x, dot.y], r: z > .001 ? stopR(z) : 0, hole: dot.ring * (1 - smooth(.04, .34, z)) });
+    sentence(T); const z = within('toNeuron', T); if (T >= at.line[0] && z < .999) S.page({ alpha: 1, dot: [dot.x, dot.y], r: z > .001 ? stopR(z) : 0, hole: 0 });
 
     /* the network inside it */
     if (z > .12) {
-      const r = stopR(z), k = lerp(.3, 1, ease((z - .1) / .9)); show(net, smooth(.12, .5, z)); net.style.clipPath = z < .9 ? `circle(${r.toFixed(1)}px at ${dot.x.toFixed(1)}px ${dot.y.toFixed(1)}px)` : 'none';
-      net.style.transformOrigin = `${dot.x}px ${dot.y}px`; net.style.transform = k < .999 ? `scale(${k.toFixed(4)})` : 'none';
-      view.draw(dt, z > .6, A.net); if (z > .9) { $('#step').textContent = view.net.step.toLocaleString('en'); $('#err').textContent = view.net.err.toFixed(3); }
+      const r = stopR(z), k = lerp(.3, 1, ease((z - .1) / .9)); show(net, smooth(.12, .5, z)); net.style.clipPath = z < .9 ? `circle(${r.toFixed(1)}px at ${dot.x.toFixed(1)}px ${dot.y.toFixed(1)}px)` : 'none'; net.style.transformOrigin = `${dot.x}px ${dot.y}px`; net.style.transform = k < .999 ? `scale(${k.toFixed(4)})` : 'none';
+      view.draw(dt, z > .6, A.net); busy(true); if (z > .9) { $('#step').textContent = view.net.step.toLocaleString('en'); $('#err').textContent = view.net.err.toFixed(3); }
     } else show(net, 0);
 
     /* words */
-    for (const [k, el] of Object.entries(beats)) {
-      const [a, b, c, d] = times[k], i = smooth(a, b, T), o = smooth(c, d, T); show(el, i * (1 - o)); if (i * (1 - o) > .004) { const s = (1 - .05 * (1 - i) + .13 * o).toFixed(4); if (el._s !== s) el.style.transform = `scale(${el._s = s})`; const p = i * (1 - o) > .6 ? 'auto' : 'none'; if (el._p !== p) el.style.pointerEvents = el._p = p; }
-    }
-    const su = smooth(.36, .50, cityU).toFixed(3); if (sun._s !== su) { sun._s = su; sun.style.opacity = su; sun.style.height = (su * 66).toFixed(1) + 'px'; sun.style.marginTop = (su * 1.1).toFixed(3) + 'em'; sun.style.visibility = su > .02 ? '' : 'hidden'; }
-    const sc = on(T, at.toCity[1] - .75, at.city[0], at.toBody[0], at.toBody[0] + .5).toFixed(3); if (scrim._o !== sc) scrim.style.opacity = scrim._o = sc;
-    if (under === null) ink(toTable > .84 && z < .42);
+    for (const [k, el] of Object.entries(beats)) { const [a, b, c, d] = times[k], i = smooth(a, b, T), q = smooth(c, d, T), v = i * (1 - q); show(el, v); if (v > .004) { const s = (1 - .05 * (1 - i) + .13 * q).toFixed(4); if (el._s !== s) el.style.transform = `scale(${el._s = s})`; const p = v > .6 ? 'auto' : 'none'; if (el._p !== p) el.style.pointerEvents = el._p = p; } }
+    const su = smooth(.32, .46, within('city', T)).toFixed(3); if (sun._s !== su) { sun._s = su; sun.style.opacity = su; sun.style.height = (su * 66).toFixed(1) + 'px'; sun.style.marginTop = (su * 1.1).toFixed(3) + 'em'; sun.style.visibility = su > .02 ? '' : 'hidden'; }
+    const sc = on(T, at.toCity[1] - .75, at.city[0], at.toBody[0], at.toBody[0] + .5).toFixed(3); if (scrim._o !== sc) scrim.style.opacity = scrim._o = sc; const ve = (1 - smooth(at.toCity[0], at.toCity[0] + .4, T)).toFixed(3); if (veil._o !== ve) veil.style.opacity = veil._o = ve; const sh = on(T, at.toCity[0] + 1.75, at.toCity[0] + 2.1, mid('toBody', .70), mid('toBody', .84)).toFixed(3); if (shade._o !== sh) shade.style.opacity = shade._o = sh; if (under === null) ink(toTable > .84 && z < .42);
 
     /* slide rule */
-    const lg = size(T), text = T <= at.toCity[0] ? '12,742 km' : say(lg); if (text !== sizeNow) read.textContent = sizeNow = text;
-    rule.style.transform = `translateX(${(-xOf(lg)).toFixed(2)}px)`;
-    const s = T < at.toCity[0] + 1.6 ? 0 : T < at.toBody[0] + 1.3 ? 1 : toTable < .55 ? 2 : toLine < .5 ? 3 : z < .5 ? 4 : 5;
-    if (s !== stopNow || !$('[aria-current]', marks)) { stopNow = s; $$('button', marks).forEach((b, i) => b.setAttribute('aria-current', String(i === s))); }
+    const lg = size(T), text = T <= at.toCity[0] ? '12,742 km' : say(lg); if (text !== sizeNow) read.textContent = sizeNow = text; rule.style.transform = `translateX(${(-xOf(lg)).toFixed(2)}px)`;
+    const s = T < at.toCity[0] + 1.6 ? 0 : T < at.toBody[0] + 2 ? 1 : toTable < .55 ? 2 : toLine < .5 ? 3 : z < .5 ? 4 : 5; if (s !== stopNow) { stopNow = s; $$('button', marks).forEach((b, i) => b.setAttribute('aria-current', String(i === s))); }
+    if (planetOn) busy(true);
   }
 
-  const SPOT = { lateralRaise: [.205, 1.435, 1], barbellCurl: [-.250, 1.205, -1], squat: [.115, .590, 1] };
-  function placeSpots(T, b, f, m, turn) {
-    const front = 1 - smooth(3, 7, Math.abs(turn - 48)); show(spots, on(T, at.body[0] + .42, at.body[0] + .66, at.body[1] - .56, at.body[1] - .34) * Math.max(front, move ? 1 : 0));
-    const fx = f[0] * W, fy = f[1] * H, listX = Math.min(fx + 1.02 * m, W - 168); $$('button', spots).forEach((el, i) => {
-      const [x, y, side] = SPOT[el.dataset.move]; el.classList.toggle('left', side < 0 && !move); el.style.transition = 'transform .45s cubic-bezier(.2,.7,.2,1)';
-      if (move) place(el, wide ? listX : 32, fy + (.86 - (wide ? .80 : .64)) * m + i * 44);
-      else if (side > 0) place(el, fx + x * m, fy - (y - .86) * m); else place(el, fx + x * m - el.offsetWidth + 0, fy - (y - .86) * m);
-    });
-    const d = $('.doing'); if (move) { if (wide) Object.assign(d.style, { left: listX - 8 + 'px', top: fy + .06 * m + 3 * 44 - 8 + 'px', right: '' }); else Object.assign(d.style, { left: '', right: '20px', top: '74px' }); } d.style.opacity = move ? 1 : 0;
+  /** The names on the globe, set beside their lights as the original does. */
+  function names3(cam, F, P, a, draw, shown) {
+    show(names, Math.max(a, shown)); if (Math.max(a, shown) < .004) return; const used = [];
+    orbitNames.forEach((el, i) => { const p = stage.head(i), [x, y] = stage.see(cam, F, P, p), w = el._w || (el._w = el.offsetWidth), hid = stage.hidden(cam, p) || used.some(([a, b, c]) => Math.abs(b - y) < 15 && x < a + c + 10 && a < x + w + 10) || x < 4 || x > W - w - 14 || y > SH - 110 || (wide ? x < W * .43 && y > H * .52 : y > SH * .56); el._f = (el._f ?? 0) + ((hid ? 0 : 1) - (el._f ?? 0)) * .12; el.style.opacity = (el._f * a).toFixed(3); place(el, x + 10, y - 10); if (!hid) used.push([x, y, w]); });
+    stopNames.forEach((el, i) => { const [x, y] = stage.see(cam, F, P, stage.stops[i]), q = smooth(-.01, .04, draw - i / (STOPS.length - 1)) * shown; el.style.opacity = q.toFixed(3); place(el, Math.min(x + 6, W - (el._w || (el._w = el.offsetWidth)) - 8), y + 9); });
+  }
+
+  const calls = $$('button', spots), wires = $$('path', spots), rings = $$('circle', spots), plate = $('svg', spots);
+  function placeSpots(b) {
+    if (!flesh3?.ready) return show(spots, 0); const a = on(b, .27, .34, .82, .87); show(spots, a); spots.style.pointerEvents = 'none'; for (const el of calls) el.style.pointerEvents = a > .5 ? 'auto' : 'none'; if (a < .004) return;
+    const P = A.phone, x0 = wide ? P.x + P.w * .98 : P.x + P.w / 2 + 26, lines = (1 - smooth(.02, .35, doing)) * (1 - smooth(.35, .9, Math.abs(turnBy))); if (plate._o !== lines) plate.style.opacity = plate._o = lines;
+    calls.forEach((el, i) => { const m = MOVES[el.dataset.move], [px, py] = flesh3.spot(...m.at), y = P.y + P.h * (wide ? [-.02, .085, .20] : [-.37, -.265, -.16])[i]; place(el, x0 + (wide ? 4 : 0), y); if (lines > .01) { wires[i].setAttribute('d', `M${(px + 6).toFixed(1)} ${py.toFixed(1)}L${(x0 + (wide ? -34 : -12)).toFixed(1)} ${y.toFixed(1)}h${wide ? 42 : 14}`); rings[i].setAttribute('cx', px.toFixed(1)); rings[i].setAttribute('cy', py.toFixed(1)); } });
   }
   function placeTalk(rad, v, a, z) {
-    show(talk, a); if (a < .004) return; const fx = A.table[0] * W, fy = A.table[1] * H, R = A.rTable, k = rad / R, sh = $('.sheet');
-    sh.style.fontSize = (R * (lang() === 'zh' ? .092 : .080)).toFixed(1) + 'px'; const w = sh.offsetWidth, h = sh.offsetHeight; place(sh, fx, fy, ` rotate(-4.3deg) scale(${k.toFixed(3)}) translate(${-w / 2}px,${-h / 2}px)`); sh.style.opacity = 1 - smooth(.12, .5, z);
+    show(talk, a); if (a < .004) return; const fx = A.table[0], fy = A.table[1], R = A.rTable, k = rad / R, sh = $('.sheet'); sh.style.fontSize = (R * .080).toFixed(1) + 'px'; const w = sh.offsetWidth, h = sh.offsetHeight; place(sh, fx, fy, ` rotate(-4.3deg) scale(${k.toFixed(3)}) translate(${-w / 2}px,${-h / 2}px)`); sh.style.opacity = 1 - smooth(.12, .5, z);
     $$('.say', talk).forEach((el, i) => {
-      el.style.opacity = (v[i] * (1 - smooth(0, .2, z)) * (wide ? 1 : (v[i] >= Math.max(...v) - .001 ? 1 : 0))).toFixed(3);
-      if (!wide) Object.assign(el.style, { left: '24px', top: fy + R * 1.05 + 'px' });
-      else if (i === 0) Object.assign(el.style, { left: Math.max(W * .05, fx - R * 1.06 - 220) + 'px', width: '214px', textAlign: 'right', top: fy - R * .10 - 24 + 'px' });
-      else if (i === 1) Object.assign(el.style, { left: fx + R * .60 + 'px', width: '15em', textAlign: 'left', top: fy - R * .98 + 'px' });
-      else Object.assign(el.style, { left: fx + R * 1.06 + 'px', width: Math.min(230, W - fx - R * 1.06 - 16) + 'px', textAlign: 'left', top: fy + R * .06 - 24 + 'px' });
+      el.style.opacity = (v[i] * (1 - smooth(0, .2, z)) * (wide ? 1 : (v[i] >= Math.max(...v) - .001 ? 1 : 0))).toFixed(3); if (!wide) Object.assign(el.style, { left: '24px', top: fy + R * 1.05 + 'px' });
+      else if (i === 0) Object.assign(el.style, { left: Math.max(W * .05, fx - R * 1.06 - 220) + 'px', width: '214px', textAlign: 'right', top: fy - R * .10 - 24 + 'px' }); else if (i === 1) Object.assign(el.style, { left: fx + R * .60 + 'px', width: '15em', textAlign: 'left', top: fy - R * .98 + 'px' }); else Object.assign(el.style, { left: fx + R * 1.06 + 'px', width: Math.min(230, W - fx - R * 1.06 - 16) + 'px', textAlign: 'left', top: fy + R * .06 - 24 + 'px' });
     });
   }
 
-  /* ---------- run ---------- */
-  let slow = 0;
+  /* ---------- run ----------
+     Drawn only while something moves. Smoothness comes first: a machine that cannot keep up is given fewer pixels, and gets
+     them back once it runs freely; and whenever the picture comes to rest it is drawn once more at full sharpness. */
+  let until = 0, settled = false, slow = 0, quick = 0, wait = 3; const wake = (ms = 500) => { until = Math.max(until, performance.now() + ms); settled = false; }; const busy = (y) => { if (y) wake(120); };
+  function pixels(k) { stage.scale = k; stage.resize(W, H, dpr); }
   function frame(now) {
-    requestAnimationFrame(frame); const gap = now - last; last = now; if (!near || document.hidden || stage.lost) return;
-    const dt = Math.min(.05, gap / 1000); time += dt; T += (goal - T) * (1 - Math.exp(-dt * 10)); if (Math.abs(goal - T) < .0005) T = goal;
-    draw(T, dt);
-    // drop the resolution a little on a machine that cannot keep up
-    if (T < at.toCity[1] && gap < 200) { slow = gap > 26 ? slow + 1 : Math.max(0, slow - .5); if (slow > 24 && stage.scale > .55) { stage.scale *= .8; stage.resize(W, H, Math.min(devicePixelRatio || 1, 2)); slow = 0; } }
+    requestAnimationFrame(frame); const gap = now - last; last = now; if (!near || document.hidden || stage.lost) return; const jobs = stage.reel?.jobs.length;
+    if (now > until && !jobs && Math.abs(goal - T) < .0005) { if (!settled) { settled = true; if (stage.scale < 1) { const k = stage.scale; pixels(1); draw(T, 0); stage.scale = k; settled = true; stage._late = true; } } return; }
+    if (stage._late) { stage._late = false; stage.resize(W, H, dpr); }
+    const dt = Math.min(.05, gap / 1000); time += dt; T += (goal - T) * (1 - Math.exp(-dt * 10)); if (Math.abs(goal - T) < .0005) T = goal; else wake(200); draw(T, dt);
+    if (gap < 200) { slow = gap > 21.5 ? slow + 1 : Math.max(0, slow - .34); quick = gap < 18.2 ? quick + dt : 0; const body = T > at.toBody[1] - .5 && T < at.toTable[1] && flesh3;
+      if (slow > 22) { slow = 0; quick = 0; wait = Math.min(30, wait * 1.7); if (body && bodyScale > .56) { bodyScale *= .86; flesh3.resize(W, H, bodyDpr()); } else if (!body && stage.scale > .56) pixels(stage.scale * .86); }
+      else if (quick > wait) { quick = 0; if (body && bodyScale < 1) { bodyScale = Math.min(1, bodyScale / .86); flesh3.resize(W, H, bodyDpr()); } else if (!body && stage.scale < 1) pixels(Math.min(1, stage.scale / .86)); } }
   }
   stage.onlost = () => { root.classList.remove('live'); zoom.style.height = ''; };
 
   /* past the zoom, the bar takes its colour from the section under it */
-  const works = $('#works'), about = $('#about');
-  const past = () => { const w = works.getBoundingClientRect().top, a = about.getBoundingClientRect().top; under = w > 36 ? null : a > 36; if (under !== null) ink(under); };
-  addEventListener('scroll', past, { passive: true }); past();
+  const works = $('#works'), about = $('#about'), dark = $('.work.app'), bar = $('.bar'), past = () => { const w = works.getBoundingClientRect().top, a = about.getBoundingClientRect().top, r = dark.getBoundingClientRect(); under = w > 36 ? null : a > 36 && !(r.top <= 36 && r.bottom > 36); if (under !== null) ink(under); bar.classList.toggle('solid', w <= 0 && a > 36); }; addEventListener('scroll', past, { passive: true }); past();
 
-  setLang(lang()); T = goal; requestAnimationFrame(frame);
+  layout(); T = goal; requestAnimationFrame(frame);
   // lets a still be taken of any moment, for checking and for the preview picture
-  globalThis.pasbean = { at, LEN, still(t, secs = 6) { near = false; time = secs; T = goal = t; for (let i = 0; i < 3; i++) draw(t, .016); }, stage, frames, view, loadBody, choose, resume() { near = true; } };
+  globalThis.pasbean = { at, LEN, mid, still(t, secs = 6, n = 3, dt = .016) { near = false; time = secs; T = goal = t; for (let i = 0; i < n; i++) draw(t, dt); }, stage, view, loadBody, choose, get flesh() { return flesh3; }, get info() { return { T, scale: stage.scale, bodyScale, dpr, W, H, jobs: stage.reel.jobs.length, hi: Object.entries(stage.reel.hi).map(([k, v]) => k + (v.ok ? '+' : '-')).join(' ') }; }, resume() { near = true; } };
 }

@@ -1,33 +1,39 @@
 # Pasbean
 
-个人展示网站：从一颗星球，到一个神经元。六个作品按尺寸从大排到小，往下滚动就是放大。中英双语。
-
-*My portfolio: six projects sorted by size, from a planet down to a neuron. Scrolling zooms in. In Chinese and English.*
+My portfolio: six things I've made, sorted by size, from a planet down to a neuron. Scrolling zooms in.
 
 **https://pasbean61.github.io**
 
-![首屏](og.jpg)
+![The opening view](og.jpg)
 
-## 改内容 · Editing
+## Editing
 
-没有构建步骤，改完推上来就会更新。No build step: edit, push, done.
+No build step: change a file, push, and the site updates.
 
-| 想改什么 | 去哪里 |
+| To change | Look in |
 |---|---|
-| 文字和链接 | `index.html`，每句话中英文挨着写：`<span lang="zh-CN">…</span><span lang="en">…</span>` |
-| 颜色、字号、排版 | `css/site.css` |
-| 每一幕的先后和长短 | `js/main.js` 里的 `PARTS` |
-| 截图 | `assets/works/` |
-| 星球、桌子、句号这些画面 | `js/shaders.js`（WebGL），由 `js/stage.js` 调度 |
-| 结尾那个真在学习的小网络 | `js/neuron.js` |
+| Words and links | `index.html` |
+| Colours, type, layout | `css/site.css` |
+| The order and length of each scene | `PARTS` in `js/main.js` |
+| Screenshots | `assets/works/` |
+| The planet, the towns, the table, the full stop | `js/shaders.js` (WebGL), drawn by `js/stage.js` |
+| The flight over Edinburgh | `assets/city/`: 21 pictures along one camera path, each with a map of distances, so the camera can really move through them |
+| The body and its exercises | `js/body.js`, bundled from `tools/body/` |
+| The small network at the end, which really trains | `js/neuron.js` |
 
-改了中文标题之后，要重新裁一次标题字体（只装了用到的字）：`python3 tools/fonts.py NotoSansSC[wght].ttf`
+After changing `tools/body/body.js`, bundle it again:
 
-本地看：在这个文件夹里运行 `python3 -m http.server`，打开 http://localhost:8000 。
+```bash
+npm i three@0.160 esbuild
+npx esbuild tools/body/body.js --bundle --minify --format=esm --outfile=js/body.js
+```
 
-## 来源 · Credits
+To look at it locally, run `python3 -m http.server` in this folder and open http://localhost:8000.
 
-- 城市和街景：[爱丁堡 3D](https://edinburgh-campus-3d.pages.dev)，地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL
-- 人体和动作：[Lean Atlas](https://leanatlas.cn)，模型来自 Z-Anatomy 和 BodyParts3D（CC BY-SA）
-- 地球夜景：NASA Earth Observatory
-- 字体：[Mona Sans](https://github.com/github/mona-sans)、[Noto Sans SC](https://github.com/notofonts/noto-cjk)，SIL Open Font Licence 1.1
+## Credits
+
+- The planet: ported from [Skill Orbit](https://skill-orbit.pages.dev)
+- The city: [Edinburgh in 3D](https://edinburgh-campus-3d.pages.dev). Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL
+- The body and its exercises: [Lean Atlas](https://leanatlas.cn). The model is adapted from [Z-Anatomy](https://www.z-anatomy.com) (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science (CC BY 4.0). The adapted model, `assets/body/`, is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [three.js](https://threejs.org) (MIT) and the [Draco](https://google.github.io/draco/) decoder (Apache 2.0) draw the body
+- Typeface: [Mona Sans](https://github.com/github/mona-sans), SIL Open Font Licence 1.1
