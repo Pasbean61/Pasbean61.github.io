@@ -139,78 +139,14 @@ in float vB, vH; out vec4 o; void main(){ float d=length(gl_PointCoord-.5)*2.; f
 
 /* Edinburgh: each picture is laid over the distances it was taken at, so the camera can move through it */
 export const RELIEF_VS = HEAD + `
-uniform highp sampler2D uZ; uniform ivec2 uN; uniform int uStep; uniform vec4 uK; uniform vec2 uLoHi; uniform mat4 uM; uniform vec3 uEye, uRt, uUp, uBk; uniform vec4 uWho; out vec3 vQ;
+uniform highp sampler2D uZ; uniform ivec2 uN; uniform int uStep; uniform vec4 uK; uniform vec2 uLoHi; uniform mat4 uM; out vec3 vQ;
 void main(){ ivec2 p=min(ivec2(gl_VertexID>>1,gl_InstanceID+(gl_VertexID&1))*uStep,uN-1); vec4 e=texelFetch(uZ,p,0); float z=exp(uLoHi.x+(e.r*65280.+e.g*255.)/65535.*uLoHi.y); vec2 u=vec2(p)/vec2(uN-1);
-  if(uWho.z>0.){ u=uWho.xy+u*uWho.zw; vec3 n=vec3(uEye.x,0.,uEye.z), r=(u.x-uK.z)*uK.x*uRt+(uK.w-u.y)*uK.y*uUp-uBk; z=-dot(uEye,n)/dot(r,n); }
   vec3 P=vec3((u.x-uK.z)*z*uK.x,(uK.w-u.y)*z*uK.y,-z); gl_Position=uM*vec4(P,1.); vQ=vec3(u*z,z); }`;
 export const RELIEF_FS = HEAD + `
-in vec3 vQ; uniform sampler2D uA, uC; uniform float uMix, uAlpha, uGain, uRound; uniform vec4 uWho; uniform vec3 uFeather; out vec4 o;
-${NOISE}void main(){ vec2 u=vQ.xy/vQ.z; if(uWho.z>0.){ vec4 s=texture(uA,(u-uWho.xy)/uWho.zw); s.a*=uAlpha; o=vec4(s.rgb*uGain*s.a,s.a); return; }
-  vec3 c=texture(uA,u).rgb; if(uMix>.001) c=mix(c,texture(uC,u).rgb,uMix); float a=uAlpha;
+in vec3 vQ; uniform sampler2D uA, uC; uniform float uMix, uAlpha, uGain, uRound; uniform vec3 uFeather; out vec4 o;
+${NOISE}void main(){ vec2 u=vQ.xy/vQ.z; vec3 c=texture(uA,u).rgb; if(uMix>.001) c=mix(c,texture(uC,u).rgb,uMix); float a=uAlpha;
   if(uFeather.x+uFeather.y+uFeather.z>0.){ vec3 e=smoothstep(vec3(0.),max(uFeather,vec3(1e-4)),vec3(min(u.x,1.-u.x),u.y,1.-u.y)); a*=e.x*e.y*e.z; if(uRound>0.){ vec2 q=(u-.5)*2.; a*=mix(1.,smoothstep(1.02,.42,length(q)),uRound); } }
   c+=dither(gl_FragCoord.xy)*.8; o=vec4(c*uGain*a,a); }`;
-
-/* the table, seen from above */
-export const TABLE_FS = HEAD + `
-uniform vec2 uRes, uF; uniform float uRad, uLit, uAlpha, uTime, uPaper; uniform vec3 uTalk; uniform vec2 uSheet; out vec4 o;
-${NOISE}
-float box(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.))+min(max(d.x,d.y),0.); }
-mat2 rot(float a){ return mat2(cos(a),-sin(a),sin(a),cos(a)); }
-void main(){
-  vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y), q=(px-uF*uRes)/uRad;   // table radius = 1, y down
-  float aa=1.5/uRad, r=length(q);
-  vec2 s=px/uRes;
-  vec3 floorC=mix(vec3(.700,.775,.965),vec3(.985,.855,.785),smoothstep(-.1,1.15,s.x*.55+s.y*.65));
-  floorC=mix(floorC,vec3(.93,.93,.96),.22);
-  float sh=smoothstep(1.55,.55,length(q-vec2(.10,.20)));
-  floorC*=1.-.30*sh; floorC=mix(floorC,vec3(.36,.38,.62)*floorC*1.5,.22*sh);
-  vec3 col=floorC*uLit;
-  // sun through a window, falling across the table and the floor
-  vec2 g=rot(-.40)*q; float sun=0.;
-  for(int i=0;i<3;i++){ float y0=-1.62+float(i)*.86; sun+=smoothstep(-.05,.05,g.y-y0)*smoothstep(.05,-.05,g.y-y0-.76)*(smoothstep(-.05,.05,g.x+1.55)*smoothstep(.05,-.05,g.x+.62)+smoothstep(-.05,.05,g.x+.52)*smoothstep(.05,-.05,g.x-.41)); }
-  col*=1.+vec3(.115,.085,.03)*sun;
-  // the top
-  float top=smoothstep(aa,-aa,r-1.);
-  vec3 wood=mix(vec3(.865,.872,.905),vec3(.945,.95,.968),smoothstep(1.2,-1.,q.x*.55+q.y));
-  wood+=vec3(.070,.062,.040)*sun;
-  wood*=1.-.07*smoothstep(.945,1.,r);
-  wood+=.07*smoothstep(.980,.992,r)*smoothstep(.1,-1.,q.y+q.x*.4);
-  // voices: rings in the colour of whoever is speaking
-  vec3 pal[3]; pal[0]=vec3(.70,.17,.15); pal[1]=vec3(.72,.50,.14); pal[2]=vec3(.13,.33,.80);
-  vec2 seat[3]; seat[0]=vec2(-.69,-.10); seat[1]=vec2(.08,-.70); seat[2]=vec2(.69,.10);
-  float turn[3]; turn[0]=2.5; turn[1]=-.5; turn[2]=.75;
-  vec3 ink=vec3(0.);
-  for(int i=0;i<3;i++){
-    float d=length(q-seat[i]), k=uTalk[i];
-    float w=sin(d*44.-uTime*5.-float(i)), ln=smoothstep(.80,1.,w);
-    ink+=(1.-pal[i])*ln*k*exp(-d*1.45)*smoothstep(.17,.25,d)*.60;
-  }
-  wood-=ink;
-  vec2 lamp=normalize(vec2(-.55,-.84));
-  for(int i=0;i<3;i++){
-    vec2 e=q-seat[i]; float d=length(e); vec2 n=e/max(d,1e-4); float li=dot(n,lamp);
-    vec2 hd=vec2(cos(turn[i]),sin(turn[i])); float hp=clamp(dot(e,hd),.085,.155), hh=length(e-hd*hp)-.0165;
-    wood*=1.-.36*smoothstep(.235,.115,length(e-vec2(.030,.046)));
-    // saucer
-    vec3 c=pal[i]*(.96+.10*li*smoothstep(.09,.17,d)); c*=1.-.16*smoothstep(.020,.0,abs(d-.112)); c+=.20*smoothstep(.010,.0,abs(d-.158))*smoothstep(-.1,1.,li);
-    c*=1.-.42*smoothstep(.150,.085,length(e-vec2(.020,.030)));
-    wood=mix(wood,c,smoothstep(aa,-aa,d-.165));
-    // handle, cup, coffee
-    wood=mix(wood,pal[i]*(1.12+.12*li),smoothstep(aa,-aa,hh));
-    vec3 cup=mix(pal[i]*1.10,vec3(1.),.10+.26*smoothstep(-.4,1.,li)); wood=mix(wood,cup,smoothstep(aa,-aa,d-.104));
-    vec3 brew=mix(vec3(.115,.050,.028),vec3(.31,.155,.075),smoothstep(.052,.088,d)); brew*=1.-.50*smoothstep(.2,-.2,length(e-lamp*.03)-.066+.02)*0.; brew*=.72+.28*smoothstep(.06,-.10,dot(e,lamp));
-    brew+=vec3(.85,.80,.72)*smoothstep(.0065,.0,abs(length(e+lamp*.012)-.060))*smoothstep(.55,.95,li)*.65;
-    wood=mix(wood,pal[i]*.55,smoothstep(aa,-aa,d-.091)); wood=mix(wood,brew,smoothstep(aa,-aa,d-.086));
-  }
-  // the sheet of paper
-  vec2 z=rot(.075)*q; float sd=box(z,uSheet);
-  wood*=1.-.20*smoothstep(.10,-.02,box(rot(.075)*(q-vec2(.018,.034)),uSheet));
-  vec3 pap=vec3(1.)-.012*hash(floor(px*.5));
-  wood=mix(wood,mix(pap,vec3(1.),uPaper),smoothstep(aa,-aa,sd));
-  col=mix(col,wood*mix(1.,1.,uLit),top);
-  float a=max(top,uLit);
-  o=vec4(col+dither(px),1.)*uAlpha; o.a=a*uAlpha; o.rgb=mix(wood*top*uAlpha,o.rgb,step(.001,uLit));
-}`;
 
 /* paper, and the full stop that opens in it */
 export const PAGE_FS = HEAD + `

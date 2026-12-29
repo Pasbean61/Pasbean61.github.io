@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pasbean: from a planet down to a neuron</title>
-<meta name="description" content="Six things Pasbean has made, sorted by size: Skill Orbit, Edinburgh in 3D, Lean Atlas for iPhone and iPad, MultiSight, Humanizer and How the AI Learns. Scroll to zoom in.">
-<meta name="claude:search" content="Pasbean's portfolio site. Scrolling zooms from a planet into Edinburgh, one person, a muscle-by-muscle body inside an iPhone app, a round table, a sentence and finally a neural network that trains live; each stop is one of six projects, followed by screenshots and links. Also: personal website, GitHub showcase.">
+<title>Zhance Xu: from a planet down to a neuron</title>
+<meta name="description" content="Six things Zhance Xu has made, sorted by size: Skill Orbit, Edinburgh in 3D, Lean Atlas for iPhone and iPad, MultiSight, Humanizer and How the AI Learns. Scroll to zoom in.">
+<meta name="claude:search" content="Zhance Xu's portfolio site, in English and Chinese, with music. Scrolling zooms from a planet into Edinburgh, a car on Nicolson Street, a muscle-by-muscle body inside an iPhone app, a Mac app being opened, a sentence and finally a neural network that trains live; each stop is one of six projects, followed by films, screenshots and links. Also: personal website, GitHub showcase (Pasbean61).">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Pasbean: from a planet down to a neuron">
+<meta property="og:title" content="Zhance Xu: from a planet down to a neuron">
 <meta property="og:description" content="Six things I’ve made, sorted by size. Scroll to zoom in.">
 <meta property="og:image" content="https://pasbean61.github.io/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,11 +30,13 @@
 </defs></svg>
 
 <header class="bar">
-  <a class="mark" href="#top">Pasbean</a>
+  <a class="mark" href="#top">Zhance Xu</a>
   <nav>
     <a href="#works">Works</a>
     <a href="#about">About</a>
-    <a href="https://github.com/Pasbean61">GitHub</a>
+    <a class="gh" href="https://github.com/Pasbean61">GitHub</a>
+    <button type="button" id="lang" lang="zh-CN" data-say="lang">中文</button>
+    <button type="button" class="tune" data-sound data-on="Sound on" data-off="Sound off" aria-pressed="false" aria-label="Play the music"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>Sound off</span></button>
   </nav>
 </header>
 
@@ -43,8 +45,12 @@
 <section id="zoom">
   <div class="stage">
     <canvas id="gl" aria-hidden="true"></canvas>
+    <video class="film" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+    <video class="mac" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+    <div class="foot" aria-hidden="true"></div>
+    <div class="paper" aria-hidden="true"></div>
     <canvas id="net" aria-hidden="true"></canvas>
-    <div class="scrim" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div><div class="shade" aria-hidden="true"></div>
+    <div class="scrim" aria-hidden="true"></div><div class="scrim low" aria-hidden="true"></div><div class="veil" aria-hidden="true"></div><div class="shade" aria-hidden="true"></div>
 
     <!-- the iPhone forms around the body: its glass behind, the live body in the middle, the app's controls in front -->
     <div class="phone back" aria-hidden="true"><b class="shell"></b><b class="glass"></b></div>
@@ -64,8 +70,9 @@
       <div class="names3" aria-hidden="true"></div>
 
       <article class="beat hero" data-beat="hero">
-        <h1 class="d">From a planet<br>down to a neuron.</h1>
-        <p>I’m Pasbean. I study maths and business at the University of Edinburgh and build software with AI. Here are six things I’ve made, sorted by size.<i class="mv"> Scroll to zoom in.</i></p>
+        <h1 class="d" data-say="hero.h">From a planet<br>down to a neuron.</h1>
+        <p data-say="hero.p">I’m Zhance Xu. I study maths and business at the University of Edinburgh and build software with AI. Here are six things I’ve made, sorted by size.<i class="mv"> Scroll to zoom in.</i></p>
+        <button type="button" class="listen" data-sound data-on="Music on" data-off="Play the music" aria-pressed="false" aria-label="Play the music"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>Play the music</span></button>
       </article>
 
       <article class="beat" data-beat="orbit">
@@ -83,6 +90,12 @@
         <a class="go" href="https://edinburgh-campus-3d.pages.dev">Open the city</a>
       </article>
 
+      <article class="beat" data-beat="drive">
+        <h2 class="d">Now drive it.</h2>
+        <p>Down from the rooftops to Nicolson Street after the rain, heading for the dome of Old College. Rendered from my own 3D model of Edinburgh.</p>
+        <a class="go" href="https://edinburgh-campus-3d.pages.dev">Drive in your browser</a>
+      </article>
+
       <article class="beat" data-beat="body">
         <h2 class="d">Lean Atlas</h2>
         <p>Touch a muscle and the body shows you how to train it. My 3D exercise atlas for iPhone and iPad.</p>
@@ -97,30 +110,25 @@
       </div>
       <p class="doing-now" aria-live="polite"></p>
 
-      <article class="beat" data-beat="table">
+      <article class="beat" data-beat="screen">
         <h2 class="d">MultiSight</h2>
         <p>Put one question on the table. Several AI perspectives answer in turn, each responding to the one before. A native Mac app, open source.</p>
+        <p class="aside"><span>On screen: “At thirty, play safe or take the risk?” </span>The answers are AI simulations, not anyone’s own words.</p>
         <a class="go" href="https://github.com/Pasbean61/multisight">Source on GitHub</a>
       </article>
-      <div class="talk" aria-hidden="true">
-        <p class="sheet">At thirty: play safe<br>or take the risk?</p>
-        <p class="say" data-k="0">Back to physics. Then it’s engineering.</p>
-        <p class="say" data-k="1">Turn it round. How would this fail?</p>
-        <p class="say" data-k="2">Patience, common sense, a long hill.</p>
-      </div>
 
       <article class="beat" data-beat="line">
-        <h2 class="d">Humanizer</h2>
+        <h2 class="d" data-say="human.h">Humanizer</h2>
         <p>Turns AI-sounding text back into something a person would write. Four open-source skills built in, every change shown word by word. A Mac app and a single web page.</p>
         <a class="go" href="https://github.com/Pasbean61/humanizer-app">Source on GitHub</a>
       </article>
       <div class="rewrite" aria-hidden="true">
-        <p><del>In today’s rapidly evolving landscape, sustainable</del><ins>Sustainable</ins> packaging is <del>not just a trend — it’s a fundamental shift in</del><ins>changing</ins> how businesses <del>operate</del><ins>work</ins><i class="stop"></i></p>
+        <p data-say="line.p"><del>In today’s rapidly evolving landscape, sustainable</del><ins>Sustainable</ins> packaging is <del>not just a trend — it’s a fundamental shift in</del><ins>changing</ins> how businesses <del>operate</del><ins>work</ins><i class="stop"></i></p>
       </div>
 
       <article class="beat" data-beat="neuron">
         <h2 class="d">How the AI Learns</h2>
-        <p>One page on how machine learning is really done, with 11 demos that compute in your browser.<i class="mv"> This little network is computing too: it is learning to draw the Edinburgh skyline.</i></p>
+        <p data-say="neuron.p">One page on how machine learning is really done, with 11 demos that compute in your browser.<i class="mv"> This little network is computing too: it is learning to draw the Edinburgh skyline.</i></p>
         <p class="tally"><span>Step <b id="step">0</b></span><span>Error <b id="err">1.00</b></span><button type="button" id="forget">Forget and relearn</button></p>
         <a class="go" href="https://pasbean61.github.io/how-ai-learns/">Open the guide</a>
       </article>
@@ -158,9 +166,9 @@
       <p class="links"><a href="https://edinburgh-campus-3d.pages.dev">edinburgh-campus-3d.pages.dev</a></p>
     </div>
     <div class="shots">
-      <figure><img loading="lazy" width="3840" height="1680" src="assets/works/city-sunset.webp" alt="Edinburgh Castle on its rock at dusk, with the Old Town beside it"><figcaption>The Castle at dusk, from the south-west.</figcaption></figure>
+      <figure><video data-film="drive-wide" poster="assets/film/drive-works.webp" width="2560" height="1440" muted loop playsinline preload="none" aria-label="A silver car driving through Edinburgh at dusk"></video><figcaption>Sixteen seconds of Nicolson Street, rendered in Blender from my model of the city. The car is a free concept model.</figcaption></figure>
+      <figure><img loading="lazy" width="3840" height="2400" src="assets/works/city-air.webp" alt="Edinburgh from the air at dusk, with lit windows"><figcaption>The same streets from the air, looking north along Nicolson Street.</figcaption></figure>
       <figure><img loading="lazy" width="3200" height="2000" src="assets/works/city-hall.webp" alt="A walking route drawn from the Main Library to McEwan Hall"><figcaption>To McEwan Hall: 430 metres on foot from the Main Library, about six minutes.</figcaption></figure>
-      <figure><img loading="lazy" width="3200" height="2000" src="assets/works/city-street.webp" alt="A person on the cobbles of Victoria Street, in front of two lit shops"><figcaption>Victoria Street at dusk. Any door with a ring of light is open: walk in.</figcaption></figure>
     </div>
   </article>
 
@@ -188,25 +196,20 @@
       <p class="links"><a href="https://github.com/Pasbean61/multisight">github.com/Pasbean61/multisight</a></p>
     </div>
     <div class="shots">
-      <figure><div class="folder"><ul>
-        <li><b>ask-name/</b><ul>
-          <li><code>SKILL.md</code>how it thinks, speaks and answers</li>
-          <li><code>persona.json</code>name, one-line intro, sample questions</li>
-          <li><code>references/</code>the dossier, with sources</li>
-          <li><code>avatar.png</code>a square portrait</li>
-        </ul></li></ul></div><figcaption>All it takes to add someone.</figcaption></figure>
+      <figure><video data-film="multisight-works" poster="assets/film/multisight-works.webp" width="2560" height="1600" muted loop playsinline preload="none" aria-label="MultiSight opens on a Mac and answers a question"></video><figcaption>Open it, pick a question, and they answer one after another. The app’s own interface, in Chinese, with the sample conversation from its repository.</figcaption></figure>
+      <figure><img loading="lazy" width="2560" height="1600" src="assets/works/multisight-dark.webp" alt="MultiSight in dark mode, with three round portraits above four sample questions"><figcaption>In dark mode. Ask the whole table, or talk to one of them alone.</figcaption></figure>
     </div>
   </article>
 
   <article class="work">
     <div class="text">
-      <h3 class="d">Humanizer</h3>
+      <h3 class="d" data-say="human.h">Humanizer</h3>
       <p>Four strengths: diagnose only points out problems; light, standard and deep each change more than the last. Let several skills rewrite the same passage and keep the best, or paste something of your own and it will follow your style.</p>
       <p class="links"><a href="https://github.com/Pasbean61/humanizer-app">github.com/Pasbean61/humanizer-app</a></p>
     </div>
     <div class="shots">
       <figure><div class="human"><p class="picks"><b>Humanizer</b><span>Humanizer-zh</span><span>Academic</span><span>Sepia</span></p>
-        <p class="diff"><del>In today’s rapidly evolving landscape, sustainable</del><ins>Sustainable</ins> packaging is <del>not just a trend — it’s a fundamental shift in</del><ins>changing</ins> how businesses <del>operate</del><ins>work</ins>. <del>By leveraging innovative</del><ins>New</ins> materials<del>, companies can reduce waste, enhance brand perception, and foster deeper connections with environmentally conscious consumers</del><ins> mean less waste, and customers who care about that notice</ins>.</p>
+        <p class="diff" data-say="diff.p"><del>In today’s rapidly evolving landscape, sustainable</del><ins>Sustainable</ins> packaging is <del>not just a trend — it’s a fundamental shift in</del><ins>changing</ins> how businesses <del>operate</del><ins>work</ins>. <del>By leveraging innovative</del><ins>New</ins> materials<del>, companies can reduce waste, enhance brand perception, and foster deeper connections with environmentally conscious consumers</del><ins> mean less waste, and customers who care about that notice</ins>.</p>
         <p class="force"><span>Diagnose</span><span>Light</span><b>Standard</b><span>Deep</span></p></div><figcaption>What was cut is red, what is new is blue. Redrawn here in English; the app’s own interface is in Chinese.</figcaption></figure>
     </div>
   </article>
@@ -225,11 +228,11 @@
 </section>
 
 <section id="about">
-  <picture><source media="(max-aspect-ratio: 4/5)" srcset="assets/works/about-tall.webp"><img loading="lazy" src="assets/works/about-wide.webp" width="3840" height="2400" alt="A person on the Castle Esplanade at sunset"></picture>
+  <picture><source media="(max-aspect-ratio: 4/5)" srcset="assets/works/about-tall.webp"><img loading="lazy" src="assets/works/about-wide.webp" width="3840" height="2400" alt="A car driving away towards the dome of Old College at dusk"></picture>
   <div class="text">
-    <h2 class="d">Back to the size of a person.</h2>
-    <p>I’m Pasbean, a maths and business student at the University of Edinburgh, building apps with AI. Talk to me in English or Chinese.</p>
-    <a class="go" href="https://github.com/Pasbean61">github.com/Pasbean61</a>
+    <h2 class="d">Back in Edinburgh.</h2>
+    <p>I’m Zhance Xu, a maths and business student at the University of Edinburgh, building apps with AI. Write to me in English or Chinese.</p>
+    <p class="reach"><a class="go" href="mailto:xyynyyfyyhtl@outlook.com">xyynyyfyyhtl@outlook.com</a><a class="go line" href="https://github.com/Pasbean61">github.com/Pasbean61</a></p>
   </div>
 </section>
 
@@ -237,7 +240,7 @@
 </main>
 
 <footer>
-  <p>The city, the body and the screenshots come from the works themselves. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Body model adapted from <a href="https://www.z-anatomy.com">Z-Anatomy</a> (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science (CC BY 4.0); the adapted model is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+  <p data-say="credits">The city, the body, the films and the screenshots come from the works themselves. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Body model adapted from <a href="https://www.z-anatomy.com">Z-Anatomy</a> (CC BY-SA 4.0) and BodyParts3D, © The Database Center for Life Science (CC BY 4.0); the adapted model is shared under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. The car is <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept">Car Concept</a> by Eric Chadwick and Darmstadt Graphics Group (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), repainted, without its logos. The music was written for this page and is played by the <a href="https://github.com/sgossner/VSCO-2-CE">VSCO 2 Community Edition</a> orchestra (CC0) and the Salamander Grand Piano by Alexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>).</p>
 </footer>
 
 <script type="module" src="js/main.js" onerror="document.documentElement.classList.remove('live')"></script>
